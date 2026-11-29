@@ -3,14 +3,9 @@ package cn.ppps.forwarder
 import android.annotation.SuppressLint
 import android.app.Application
 import android.app.PendingIntent
-import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.location.Geocoder
-import android.net.ConnectivityManager
-import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.lifecycle.MutableLiveData
 import androidx.multidex.MultiDex
@@ -19,48 +14,31 @@ import androidx.work.WorkManager
 import cn.ppps.forwarder.activity.MainActivity
 import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.database.AppDatabase
-import cn.ppps.forwarder.database.repository.FrpcRepository
 import cn.ppps.forwarder.database.repository.LogsRepository
 import cn.ppps.forwarder.database.repository.MsgRepository
 import cn.ppps.forwarder.database.repository.RuleRepository
 import cn.ppps.forwarder.database.repository.SenderRepository
-import cn.ppps.forwarder.database.repository.TaskRepository
 import cn.ppps.forwarder.entity.SimInfo
-import cn.ppps.forwarder.receiver.BatteryReceiver
-import cn.ppps.forwarder.receiver.BluetoothReceiver
 import cn.ppps.forwarder.receiver.CactusReceiver
-import cn.ppps.forwarder.receiver.LockScreenReceiver
-import cn.ppps.forwarder.receiver.NetworkChangeReceiver
-import cn.ppps.forwarder.service.BluetoothScanService
 import cn.ppps.forwarder.service.ForegroundService
-import cn.ppps.forwarder.service.HttpServerService
-import cn.ppps.forwarder.service.LocationService
 import cn.ppps.forwarder.utils.ACTION_START
 import cn.ppps.forwarder.utils.AppInfo
 import cn.ppps.forwarder.utils.CactusSave
 import cn.ppps.forwarder.utils.FRONT_CHANNEL_ID
 import cn.ppps.forwarder.utils.FRONT_CHANNEL_NAME
 import cn.ppps.forwarder.utils.FRONT_NOTIFY_ID
-import cn.ppps.forwarder.utils.FRPC_LIB_VERSION
 import cn.ppps.forwarder.utils.HistoryUtils
-import cn.ppps.forwarder.utils.HttpServerUtils
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.ProximitySensorScreenHelper
-import cn.ppps.forwarder.utils.SecurityDefaults
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.SharedPreference
-import cn.ppps.forwarder.utils.sdkinit.UMengInit
+import cn.ppps.forwarder.utils.root.RootKeepAliveManager
 import cn.ppps.forwarder.utils.sdkinit.XBasicLibInit
-import cn.ppps.forwarder.utils.sdkinit.XUpdateInit
-import cn.ppps.forwarder.utils.tinker.TinkerLoadLibrary
 import com.gyf.cactus.Cactus
 import com.gyf.cactus.callback.CactusCallback
 import com.gyf.cactus.ext.cactus
 import com.hjq.language.MultiLanguages
 import com.hjq.language.OnLanguageListener
-import com.king.location.LocationClient
-import com.xuexiang.xutil.file.FileUtils
-import frpclib.Frpclib
 import io.reactivex.Observable
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.Disposable
@@ -82,12 +60,10 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
 
     val applicationScope = CoroutineScope(SupervisorJob())
     val database by lazy { AppDatabase.getInstance(this) }
-    val frpcRepository by lazy { FrpcRepository(database.frpcDao()) }
     val msgRepository by lazy { MsgRepository(database.msgDao()) }
     val logsRepository by lazy { LogsRepository(database.logsDao()) }
     val ruleRepository by lazy { RuleRepository(database.ruleDao()) }
     val senderRepository by lazy { SenderRepository(database.senderDao()) }
-    val taskRepository by lazy { TaskRepository(database.taskDao()) }
 
     companion object {
         const val TAG: String = "SmsForwarder"
@@ -100,7 +76,6 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         var SMS_TAG_MAP: MutableMap<String, String> = mutableMapOf()
         var CALL_TAG_MAP: MutableMap<String, String> = mutableMapOf()
         var APP_TAG_MAP: MutableMap<String, String> = mutableMapOf()
-        var LOCATION_TAG_MAP: MutableMap<String, String> = mutableMapOf()
         var BATTERY_TAG_MAP: MutableMap<String, String> = mutableMapOf()
         var NETWORK_TAG_MAP: MutableMap<String, String> = mutableMapOf()
 
@@ -133,20 +108,11 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         val mStatus = MutableLiveData<Boolean>().apply { value = true } //运行状态
         var mDisposable: Disposable? = null
 
-        //Location相关
-        val LocationClient by lazy { LocationClient(context) }
-        val Geocoder by lazy { Geocoder(context) }
-        val DateFormat by lazy { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
-
-        //Frpclib是否已经初始化
-        var FrpclibInited = false
-
         //是否需要在拼接字符串时添加空格
         var isNeedSpaceBetweenWords = false
     }
 
     override fun attachBaseContext(base: Context) {
-        //super.attachBaseContext(base)
         // 绑定语种
         super.attachBaseContext(MultiLanguages.attach(base))
         //解决4.x运行崩溃的问题
@@ -181,93 +147,25 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
             context = applicationContext
             initLibs()
 
-            //纯客户端模式
-            if (SettingUtils.enablePureClientMode) return
-
             //初始化WorkManager
             WorkManager.initialize(this, Configuration.Builder().build())
 
-            //动态加载FrpcLib
-            val libPath = filesDir.absolutePath + "/libs"
-            val soFile = File(libPath)
-            if (soFile.exists()) {
-                try {
-                    TinkerLoadLibrary.installNativeLibraryPath(classLoader, soFile)
-                    FrpclibInited = FileUtils.isFileExists(filesDir.absolutePath + "/libs/libgojni.so") && FRPC_LIB_VERSION == Frpclib.getVersion()
-                } catch (throwable: Throwable) {
-                    Log.e("APP", throwable.message.toString())
+            //启动前台服务（Android 12+ 后台冷启可能受限，单独捕获避免阻塞后续保活初始化）
+            try {
+                val foregroundServiceIntent = Intent(this, ForegroundService::class.java)
+                foregroundServiceIntent.action = ACTION_START
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(foregroundServiceIntent)
+                } else {
+                    startService(foregroundServiceIntent)
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "startForegroundService in App.onCreate skipped: ${e.message}")
             }
 
-            //启动前台服务
-            val foregroundServiceIntent = Intent(this, ForegroundService::class.java)
-            foregroundServiceIntent.action = ACTION_START
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(foregroundServiceIntent)
-            } else {
-                startService(foregroundServiceIntent)
-            }
-
-            //启动HttpServer
-            //"校验签名"模式下密钥为空时拒绝自启，避免开机即处于未认证状态
-            if (HttpServerUtils.enableServerAutorun && (HttpServerUtils.safetyMeasures != 1 || HttpServerUtils.isSignKeyConfigured())) {
-                Intent(this, HttpServerService::class.java).also {
-                    startService(it)
-                }
-            }
-
-            //启动LocationService
-            if (SettingUtils.enableLocation) {
-                val locationServiceIntent = Intent(this, LocationService::class.java)
-                locationServiceIntent.action = ACTION_START
-                startService(locationServiceIntent)
-            }
-
-            //监听电量&充电状态变化
-            val batteryReceiver = BatteryReceiver()
-            val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            registerReceiver(batteryReceiver, batteryFilter)
-
-            //监听蓝牙状态变化
-            val bluetoothReceiver = BluetoothReceiver()
-            val filter = IntentFilter().apply {
-                addAction(BluetoothDevice.ACTION_FOUND)
-                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
-                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
-                addAction(BluetoothAdapter.ACTION_SCAN_MODE_CHANGED)
-                addAction(BluetoothAdapter.ACTION_LOCAL_NAME_CHANGED)
-                addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
-                addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
-                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-            }
-            registerReceiver(bluetoothReceiver, filter)
-            if (SettingUtils.enableBluetooth) {
-                val bluetoothScanServiceIntent = Intent(this, BluetoothScanService::class.java)
-                bluetoothScanServiceIntent.action = ACTION_START
-                startService(bluetoothScanServiceIntent)
-            }
-
-            //监听网络变化
-            val networkReceiver = NetworkChangeReceiver()
-            val networkFilter = IntentFilter().apply {
-                addAction(ConnectivityManager.CONNECTIVITY_ACTION)
-                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
-                addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
-                //addAction("android.intent.action.DATA_CONNECTION_STATE_CHANGED")
-            }
-            registerReceiver(networkReceiver, networkFilter)
-
-            //监听锁屏&解锁
-            val lockScreenReceiver = LockScreenReceiver()
-            val lockScreenFilter = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_USER_PRESENT)
-            }
-            registerReceiver(lockScreenReceiver, lockScreenFilter)
             //靠近听筒关屏
             ProximitySensorScreenHelper.refresh(this)
+
             //Cactus 集成双进程前台服务，JobScheduler，onePix(一像素)，WorkManager，无声音乐
             if (SettingUtils.enableCactus) {
                 //注册广播监听器
@@ -317,6 +215,16 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
                 }
             }
 
+            //Root 后台保活（仅主进程执行，内部再做防抖与进程校验）
+            val currentProcess = RootKeepAliveManager.resolveCurrentProcessName(this)
+            if (currentProcess == null || currentProcess == packageName) {
+                RootKeepAliveManager.applyAsyncIfEnabled(
+                    this,
+                    SettingUtils.buildRootKeepAliveConfig(),
+                    scope = applicationScope
+                )
+            }
+
         } catch (e: Exception) {
             e.printStackTrace()
             Log.e(TAG, "onCreate: $e")
@@ -330,8 +238,6 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         Core.init(this)
         // 配置文件初始化
         SharedPreference.init(applicationContext)
-        // 服务端安全默认值迁移，必须早于任何服务端配置读取
-        SecurityDefaults.migrate()
         // X系列基础库初始化
         XBasicLibInit.init(this)
         // 初始化日志打印
@@ -339,10 +245,6 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         Log.init(applicationContext)
         // 转发历史工具类初始化
         HistoryUtils.init(applicationContext)
-        // 版本更新初始化
-        XUpdateInit.init(this)
-        // 运营统计数据
-        UMengInit.init(this)
         // 初始化语种切换框架
         MultiLanguages.init(this)
         // 设置语种变化监听器
@@ -356,11 +258,6 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
             override fun onSystemLocaleChange(oldLocale: Locale, newLocale: Locale) {
                 Log.i(TAG, "监听到系统切换了语种，旧语种：$oldLocale，新语种：$newLocale")
                 switchLanguage(newLocale)
-                /*val isFlowSystem = SettingUtils.isFlowSystemLanguage //MultiLanguages.isSystemLanguage(context)取值不对，一直是false
-                Log.i(TAG, "监听到系统切换了语种，旧语种：$oldLocale，新语种：$newLocale，是否跟随系统：$isFlowSystem")
-                if (isFlowSystem) {
-                    CommonUtils.switchLanguage(oldLocale, newLocale)
-                }*/
             }
         })
         switchLanguage(MultiLanguages.getAppLanguage(this))
@@ -451,15 +348,6 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
                 getString(R.string.tag_rule_title) to getString(R.string.insert_tag_rule_title),
             )
         )
-        LOCATION_TAG_MAP.clear()
-        LOCATION_TAG_MAP.putAll(
-            mapOf(
-                getString(R.string.tag_location) to getString(R.string.insert_tag_location),
-                getString(R.string.tag_location_longitude) to getString(R.string.insert_tag_location_longitude),
-                getString(R.string.tag_location_latitude) to getString(R.string.insert_tag_location_latitude),
-                getString(R.string.tag_location_address) to getString(R.string.insert_tag_location_address),
-            )
-        )
         BATTERY_TAG_MAP.clear()
         BATTERY_TAG_MAP.putAll(
             mapOf(
@@ -483,7 +371,6 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         CALL_TYPE_MAP.clear()
         CALL_TYPE_MAP.putAll(
             mapOf(
-                //"0" to getString(R.string.unknown_call),
                 "1" to getString(R.string.incoming_call_ended),
                 "2" to getString(R.string.outgoing_call_ended),
                 "3" to getString(R.string.missed_call),

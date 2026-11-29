@@ -24,9 +24,7 @@ import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.entity.CallInfo
 import cn.ppps.forwarder.entity.ContactInfo
 import cn.ppps.forwarder.entity.SimInfo
-import cn.ppps.forwarder.entity.SmsInfo
 import com.xuexiang.xutil.XUtil
-import com.xuexiang.xutil.app.IntentUtils
 import com.xuexiang.xutil.data.DateUtils
 import com.xuexiang.xutil.resource.ResUtils.getString
 import kotlinx.coroutines.CoroutineScope
@@ -593,120 +591,6 @@ class PhoneUtils private constructor() {
                 sb.append("\n").append(getString(R.string.forwarding_call)).append(getString(R.string.lab_yes))
             }
             return sb.toString()
-        }
-
-        // 获取用户短信列表
-        fun getSmsInfoList(
-            type: Int, limit: Int, offset: Int, keyword: String
-        ): MutableList<SmsInfo> {
-            val smsInfoList: MutableList<SmsInfo> = mutableListOf()
-            try {
-                var selection = "1=1"
-                val selectionArgs = ArrayList<String>()
-                if (type > 0) {
-                    selection += " and type = ?"
-                    selectionArgs.add("$type")
-                }
-                if (!TextUtils.isEmpty(keyword)) {
-                    selection += " and body like ?"
-                    selectionArgs.add("%$keyword%")
-                }
-                Log.d(TAG, "selection = $selection")
-                Log.d(TAG, "selectionArgs = $selectionArgs")
-
-                // 避免超过总数后循环取出
-                val cursorTotal = Core.app.contentResolver.query(
-                    Uri.parse("content://sms/"), null, selection, selectionArgs.toTypedArray(), "date desc"
-                ) ?: return smsInfoList
-                if (offset >= cursorTotal.count) {
-                    cursorTotal.close()
-                    return smsInfoList
-                }
-
-                val cursor = Core.app.contentResolver.query(
-                    Uri.parse("content://sms/"), null, selection, selectionArgs.toTypedArray(), "date desc limit $limit offset $offset"
-                ) ?: return smsInfoList
-
-                Log.i(TAG, "cursor count:" + cursor.count)
-                if (cursor.count == 0) {
-                    cursor.close()
-                    return smsInfoList
-                }
-
-                if (cursor.moveToFirst()) {
-                    Log.d(TAG, "SMS ColumnNames=${cursor.columnNames.contentToString()}")
-                    val indexAddress = cursor.getColumnIndex("address")
-                    val indexBody = cursor.getColumnIndex("body")
-                    val indexDate = cursor.getColumnIndex("date")
-                    val indexType = cursor.getColumnIndex("type")
-                    var indexSimId = cursor.getColumnIndex("sim_id")
-                    var indexSubId = cursor.getColumnIndex("sub_id")
-
-                    /**
-                     * TODO:卡槽识别，这里需要适配机型
-                     * MIUI系统：sim_id 字段实际为 subscription_id
-                     * EMUI系统：sub_id 实际为 sim_id
-                     */
-                    var isSimId = false
-                    val manufacturer = Build.MANUFACTURER.lowercase(Locale.getDefault())
-                    Log.i(TAG, "manufacturer = $manufacturer")
-                    if (manufacturer.contains(Regex(pattern = "xiaomi|redmi"))) {
-                        indexSubId = cursor.getColumnIndex("sim_id")
-                    } else if (manufacturer.contains(Regex(pattern = "huawei|honor"))) {
-                        indexSimId = cursor.getColumnIndex("sub_id")
-                        isSimId = true
-                    }
-
-                    do {
-                        val smsInfo = SmsInfo()
-                        val phoneNumber = cursor.getString(indexAddress)
-                        // 根据手机号码查询用户名
-                        val contacts = getContactByNumber(phoneNumber)
-                        smsInfo.name = if (contacts.isNotEmpty()) contacts[0].name else getString(R.string.unknown_number)
-                        // 联系人号码
-                        smsInfo.number = phoneNumber
-                        // 短信内容
-                        smsInfo.content = cursor.getString(indexBody)
-                        // 短信时间
-                        smsInfo.date = cursor.getLong(indexDate)
-                        // 短信类型: 1=接收, 2=发送
-                        smsInfo.type = cursor.getInt(indexType)
-                        // 卡槽ID： 0=Sim1, 1=Sim2, -1=获取失败
-                        smsInfo.simId = if (indexSimId != -1) getSimId(cursor.getInt(indexSimId), isSimId) else -1
-                        // 卡槽主键
-                        smsInfo.subId = if (indexSubId != -1) cursor.getInt(indexSubId) else 0
-
-                        smsInfoList.add(smsInfo)
-                    } while (cursor.moveToNext())
-
-                    if (!cursorTotal.isClosed) cursorTotal.close()
-                    if (!cursor.isClosed) cursor.close()
-                }
-            } catch (e: java.lang.Exception) {
-                e.printStackTrace()
-                Log.e(TAG, "getSmsInfoList:", e)
-            }
-            return smsInfoList
-        }
-
-        /**
-         * 跳至拨号界面
-         *
-         * @param phoneNumber 电话号码
-         */
-        fun dial(phoneNumber: String?) {
-            XUtil.getContext().startActivity(IntentUtils.getDialIntent(phoneNumber, true))
-        }
-
-        /**
-         * 拨打电话
-         *
-         * 需添加权限 `<uses-permission android:name="android.permission.CALL_PHONE" />`
-         *
-         * @param phoneNumber 电话号码
-         */
-        fun call(phoneNumber: String?) {
-            XUtil.getContext().startActivity(IntentUtils.getCallIntent(phoneNumber, true))
         }
 
         /**

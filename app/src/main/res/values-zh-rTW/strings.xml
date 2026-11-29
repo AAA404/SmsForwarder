@@ -1259,4 +1259,36 @@
     <string name="start_discovery">搜索裝置</string>
     <string name="invalid_bluetooth_mac_address">藍牙裝置MAC地址無效，例如：AA:BB:CC:DD:EE:FF</string>
     <string name="auto_start_redmi"><![CDATA[紅米手機：授權管理 -> 自啟動管理 -> 允許應用自啟動]]></string>
+
+    <!-- Root Background Keep-Alive -->
+    <string name="enable_root_keep_alive">啟用 Root 背景保活（推薦已 Root 裝置）</string>
+    <string name="enable_root_keep_alive_tips">支援 Android 8–15 (Magisk / KernelSU / APatch)：Doze/AppOps 放行、進程權重保護、防凍結與獨立守護進程</string>
+    <string name="root_keep_alive_doze_appops">Doze 電池白名單 / AppOps / 待機分組放行</string>
+    <string name="root_keep_alive_oom_adj">進程優先級保護 (oom_score_adj) 與防凍結解凍</string>
+    <string name="root_keep_alive_watchdog">獨立 Root 守護進程（進程被殺自動拉起）</string>
+    <string name="root_keep_alive_notif_listener">自動恢復通知監聽權限（需開啟轉發應用通知）</string>
+    <string name="root_watchdog_interval">巡檢間隔</string>
+    <string name="root_keep_alive_status_title">即時保活狀態</string>
+    <string name="root_status_access">Root 權限：%s</string>
+    <string name="root_status_watchdog">守護進程：%s</string>
+    <string name="root_status_oom">進程權重 (oom_score_adj)：%s</string>
+    <string name="root_status_doze">Doze / 凍結狀態：%s</string>
+    <string name="root_status_granted">已授權</string>
+    <string name="root_status_denied">未授權 / 不可用</string>
+    <string name="root_status_checking">檢測中...</string>
+    <string name="root_status_watchdog_running">運行中 (PID %d)</string>
+    <string name="root_status_watchdog_stopped">未運行</string>
+    <string name="root_status_oom_protected">%d（已保護）</string>
+    <string name="root_status_oom_unprotected">%d（未保護）</string>
+    <string name="root_status_unknown">未知</string>
+    <string name="root_status_doze_whitelisted">Doze 已放行</string>
+    <string name="root_status_doze_restricted">Doze 未放行</string>
+    <string name="root_status_freeze_unfrozen">未凍結</string>
+    <string name="root_status_freeze_frozen">已凍結</string>
+    <string name="root_apply_now">立即套用</string>
+    <string name="root_refresh_status">刷新狀態</string>
+    <string name="root_permission_denied_toast">未獲取到 Root 權限，請檢查 Magisk / KernelSU / APatch 授權</string>
+    <string name="root_apply_success_toast">Root 背景保活已生效</string>
+    <string name="root_apply_partial_toast">Root 保活部分生效：%s</string>
+    <string name="root_watchdog_stopped_toast">已關閉 Root 背景保活並停止守護進程</string>
 </resources>

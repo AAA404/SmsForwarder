@@ -1,14 +1,47 @@
 package cn.ppps.forwarder.utils
 
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.BatteryManager
+import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.entity.BatteryInfo
 import com.xuexiang.xutil.resource.ResUtils.getString
 
+data class BatterySnapshot(
+    val pct: Float,
+    val status: Int,
+    val plugged: Int,
+    val info: String,
+)
+
 @Suppress("MemberVisibilityCanBePrivate")
 object BatteryUtils {
     //private const val TAG = "BatteryUtils"
+
+    fun getBatterySnapshot(context: Context = App.context): BatterySnapshot {
+        val intent = try {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        } catch (_: Exception) {
+            null
+        }
+        if (intent == null) {
+            return BatterySnapshot(
+                pct = 0f,
+                status = BatteryManager.BATTERY_STATUS_UNKNOWN,
+                plugged = 0,
+                info = "",
+            )
+        }
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val pct = level.toFloat() / scale.toFloat() * 100f
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        val info = getBatteryInfo(intent).toString()
+        return BatterySnapshot(pct, status, plugged, info)
+    }
 
     fun getBatteryInfo(intent: Intent?): BatteryInfo {
         val batteryInfo = BatteryInfo()

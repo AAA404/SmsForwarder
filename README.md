@@ -1,3 +1,25 @@
+> [!NOTE]
+> ## Fork 说明 / Fork Notice
+>
+> 本仓库基于上游 [`pppscn/SmsForwarder`](https://github.com/pppscn/SmsForwarder) 精简定制，专注于稳定的核心转发能力与 Root 后台保活：
+>
+> - **保留的核心功能（Retained Core）**：
+>   - **通话（来电/去电/未接）**、**短信**、**应用通知** 监听与转发
+>   - 全部 **16 种发送通道**、规则引擎、转发日志与按需获取的电量/本机 IP 模板标签
+>   - **离线本地 JSON 备份与恢复**（保留本机 SIM/设备标识，导入时默认重置 Root 保活为关闭）
+>   - 可选的 **Cactus** 非 Root 保活回退与距离传感器息屏
+> - **精简移除的非核心模块（Pruned Non-Core）**：
+>   - 移除内网穿透 **Frpc**（含 `frpclib.aar`）、**HttpServer（AndServer）**、**HttpClient 远程控制**、**自动任务（Auto-Tasks）**、**GPS 定位**、**蓝牙扫描**、**短信远程指令**
+>   - 移除上游 **友盟统计（UMeng）** 遥测与 **XUpdate** 在线自动更新（避免上报或被上游原版 APK 覆盖）
+>   - 移除 **22 项非必要权限** 及传递合并的敏感权限/相机硬件特性声明（`tools:node="remove"`），数据库迁移至 Room v22（`MIGRATION_21_22` 删除 `Frpc`/`Task` 表）
+> - **新增：Root 后台保活（Root Background Keep-Alive，适配 Android 8–15 / Magisk / KernelSU / APatch / SuperSU）**：
+>   - **省电与后台白名单**：自动豁免 Doze 电池优化、设置 AppOps（`RUN_IN_BACKGROUND` / `RUN_ANY_IN_BACKGROUND` / `WAKE_LOCK` / `START_FOREGROUND`）、调整 Standby Bucket 并豁免应用休眠
+>   - **进程防杀与解冻**：设置 `oom_score_adj`（默认 `-900`）保护主进程与 `:bg` 进程，并执行 cgroup v1/v2 解冻与 `SIGCONT` 恢复
+>   - **独立 Root 看门狗守护进程**：通过 `su` 启动脱离应用进程的 POSIX shell 守护循环（原子锁 + PID 文件 + 停止标志，防重复实例），定时巡检并恢复 `oom_score_adj`，若服务被杀则以 `-a START` 拉起 `ForegroundService` 并重新授予 `NotificationService` 监听权限；支持 Direct Boot 设备加密存储
+>   - **设置页控制与实时诊断**：在 `通用设置 -> 保活设置` 提供总开关、分项子开关、巡检间隔（10–300 秒）、实时状态诊断（Root 授权 / 看门狗 PID / `oom_score_adj` / Doze / AppOps / 冻结状态）以及「立即应用 / 刷新状态」操作
+
+---
+
 ![SmsForwarder](pic/SmsForwarder.png)
 
 # SmsForwarder-短信转发器

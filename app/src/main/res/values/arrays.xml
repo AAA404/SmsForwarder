@@ -7,10 +7,6 @@
         <item>@string/menu_senders_step</item>
         <item>@string/menu_settings_step</item>
         <item />
-        <item>@string/menu_tasks</item>
-        <item>@string/menu_server</item>
-        <item>@string/menu_client</item>
-        <item>@string/menu_frpc</item>
         <item>@string/menu_apps</item>
         <item />
         <item>@string/menu_help</item>
@@ -23,10 +19,6 @@
         <item>@drawable/ic_menu_send</item>
         <item>@drawable/ic_menu_settings</item>
         <item />
-        <item>@drawable/ic_menu_task</item>
-        <item>@drawable/ic_menu_server</item>
-        <item>@drawable/ic_menu_client</item>
-        <item>@drawable/ic_menu_frpc</item>
         <item>@drawable/ic_menu_app</item>
         <item />
         <item>@drawable/ic_menu_help</item>
@@ -79,35 +71,10 @@
         <item>@string/status_param_option_disabled</item>
     </string-array>
 
-    <!--短信类型-->
-    <string-array name="sms_type_option">
-        <item>@string/sms_type_option_receive</item>
-        <item>@string/sms_type_option_send</item>
-    </string-array>
-
-    <!--电话类型-->
-    <string-array name="call_type_option">
-        <item>@string/call_type_option_missed</item>
-        <item>@string/call_type_option_call_out</item>
-        <item>@string/call_type_option_received</item>
-    </string-array>
-
-    <!--克隆类型-->
-    <string-array name="clone_type_option">
-        <item>@string/clone_type_option_network</item>
-        <item>@string/clone_type_option_offline</item>
-    </string-array>
-
     <!--APP类型-->
     <string-array name="app_type_option">
         <item>@string/app_type_option_user</item>
         <item>@string/app_type_option_system</item>
-    </string-array>
-
-    <!--任务类型-->
-    <string-array name="task_type_option">
-        <item>@string/task_type_option_mine</item>
-        <item>@string/task_type_option_fixed</item>
     </string-array>
 
     <string-array name="MailType">

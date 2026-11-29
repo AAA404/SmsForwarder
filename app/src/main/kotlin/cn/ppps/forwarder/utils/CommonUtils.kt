@@ -26,7 +26,6 @@ import cn.ppps.forwarder.App.Companion.APP_TAG_MAP
 import cn.ppps.forwarder.App.Companion.BATTERY_TAG_MAP
 import cn.ppps.forwarder.App.Companion.CALL_TAG_MAP
 import cn.ppps.forwarder.App.Companion.COMMON_TAG_MAP
-import cn.ppps.forwarder.App.Companion.LOCATION_TAG_MAP
 import cn.ppps.forwarder.App.Companion.NETWORK_TAG_MAP
 import cn.ppps.forwarder.App.Companion.SMS_TAG_MAP
 import cn.ppps.forwarder.R
@@ -368,9 +367,6 @@ class CommonUtils private constructor() {
                 else -> CALL_TAG_MAP + SMS_TAG_MAP + APP_TAG_MAP
             }.toMutableMap()
 
-            if (SettingUtils.enableLocation) {
-                allButtons += LOCATION_TAG_MAP
-            }
             if (scene == "all") {
                 allButtons += BATTERY_TAG_MAP
                 allButtons += NETWORK_TAG_MAP

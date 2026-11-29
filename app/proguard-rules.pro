@@ -187,11 +187,6 @@
   public *;
 }
 
-# Retrofit
--dontwarn retrofit2.**
--keep class retrofit2.** { *; }
--keepattributes Exceptions
-
 # RxJava RxAndroid
 -dontwarn sun.misc.**
 -keepclassmembers class rx.internal.util.unsafe.*ArrayQueue*Field* {
@@ -237,9 +232,6 @@
 # 如果使用了 单类注入，即不定义接口实现 IProvider，需添加下面规则，保护实现
 -keep class * implements com.xuexiang.xrouter.facade.template.IProvider
 
-# xupdate
--keep class com.xuexiang.xupdate.entity.** { *; }
-
 # xvideo
 -keep class com.xuexiang.xvideo.jniinterface.** { *; }
 
@@ -252,16 +244,6 @@
     @com.xuexiang.xipc.annotation.* <methods>;
 }
 
-# umeng统计
--keep class com.umeng.** {*;}
--keepclassmembers class * {
-   public <init> (org.json.JSONObject);
-}
--keepclassmembers enum * {
-    public static **[] values();
-    public static ** valueOf(java.lang.String);
-}
-
 -keep class com.xuexiang.xui.widget.edittext.materialedittext.** { *; }
 
 # Android Keep Alive(安卓保活)，Cactus 集成双进程前台服务，JobScheduler，onePix(一像素)，WorkManager，无声音乐
@@ -271,7 +253,6 @@
 -keep class cn.ppps.forwarder.core.http.entity.** {*;}
 -keep class cn.ppps.forwarder.database.entity.** {*;}
 -keep class cn.ppps.forwarder.entity.** {*;}
--keep class cn.ppps.forwarder.server.model.** {*;}
 
 # javax.mail
 -dontwarn com.sun.**
@@ -307,10 +288,6 @@
 
 # MultiLanguages
 -keep class com.hjq.language.** {*;}
-
-# crontab解析
--keep class gatewayapps.crondroid.** { *; }
--keep class net.redhogs.cronparser.** { *; }
 
 # 忽略所有 R8 stack map warnings
 -ignorewarnings

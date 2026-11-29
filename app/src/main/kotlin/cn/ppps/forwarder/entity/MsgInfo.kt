@@ -7,14 +7,13 @@ import cn.ppps.forwarder.App.Companion.CALL_TYPE_MAP
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.utils.AppUtils
 import cn.ppps.forwarder.utils.BatteryUtils
-import cn.ppps.forwarder.utils.HttpServerUtils
+import cn.ppps.forwarder.utils.CommonUtils
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.PhoneUtils
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.SettingUtils.Companion.enableSmsTemplate
 import cn.ppps.forwarder.utils.SettingUtils.Companion.extraDeviceMark
 import cn.ppps.forwarder.utils.SettingUtils.Companion.smsTemplate
-import cn.ppps.forwarder.utils.task.TaskUtils
 import com.google.gson.Gson
 import com.xuexiang.xutil.net.NetworkUtils
 import com.xuexiang.xutil.resource.ResUtils.getString
@@ -36,9 +35,11 @@ data class MsgInfo(
     var uid: Int = 0, //APP通知的UID
 ) : Serializable {
 
-    val titleForSend = getTitleForSend()
+    val titleForSend: String
+        get() = getTitleForSend()
 
-    val smsVoForSend = getContentForSend()
+    val smsVoForSend: String
+        get() = getContentForSend()
 
     fun getTitleForSend(titleTemplate: String = "", regexReplace: String = "", ruleTitle: String = ""): String {
         var template = titleTemplate.replace("null", "")
@@ -105,21 +106,8 @@ data class MsgInfo(
                 getString(R.string.tag_call_type),
                 CALL_TYPE_MAP[callType.toString()] ?: getString(R.string.unknown_call), encoderName
             )
-            .replaceTag(getString(R.string.tag_ipv4), TaskUtils.ipv4, encoderName)
-            .replaceTag(getString(R.string.tag_ipv6), TaskUtils.ipv6, encoderName)
-            .replaceTag(getString(R.string.tag_ip_list), TaskUtils.ipList, encoderName)
-            .replaceTag(getString(R.string.tag_battery_pct), "%.0f%%".format(TaskUtils.batteryPct), encoderName)
-            .replaceTag(getString(R.string.tag_battery_status), BatteryUtils.getStatus(TaskUtils.batteryStatus), encoderName)
-            .replaceTag(getString(R.string.tag_battery_plugged), BatteryUtils.getPlugged(TaskUtils.batteryPlugged), encoderName)
-            .replaceTag(getString(R.string.tag_battery_info), TaskUtils.batteryInfo, encoderName)
-            .replaceTag(
-                getString(R.string.tag_battery_info_simple),
-                "%.0f%%".format(TaskUtils.batteryPct)
-                        + with(BatteryUtils.getPlugged(TaskUtils.batteryPlugged)) {
-                    if (this == getString(R.string.battery_unknown)) "" else " - $this"
-                },
-                encoderName
-            )
+            .replaceIpTags(encoderName)
+            .replaceBatteryTags(encoderName)
             .replaceTag(
                 getString(R.string.tag_net_type), with(NetworkUtils.getNetStateType()) {
                     if (this == NetworkUtils.NetState.NET_NO || this == NetworkUtils.NetState.NET_UNKNOWN)
@@ -247,28 +235,50 @@ data class MsgInfo(
         return this.replaceTag(getString(R.string.tag_app_name), appName)
     }
 
-    //替换{{LOCATION}}标签
+    //按需替换{{BATTERY_*}}标签（直接读取系统粘性广播，无需后台BatteryReceiver）
+    private fun String.replaceBatteryTags(encoderName: String = ""): String {
+        if (TextUtils.isEmpty(this) || !this.contains("{{BATTERY", ignoreCase = true)) return this
+
+        val battery = BatteryUtils.getBatterySnapshot()
+        val pluggedStr = BatteryUtils.getPlugged(battery.plugged)
+        val batteryInfoSimple = "%.0f%%".format(battery.pct) +
+                if (pluggedStr == getString(R.string.battery_unknown)) "" else " - $pluggedStr"
+        return this.replaceTag(getString(R.string.tag_battery_pct), "%.0f%%".format(battery.pct), encoderName)
+            .replaceTag(getString(R.string.tag_battery_status), BatteryUtils.getStatus(battery.status), encoderName)
+            .replaceTag(getString(R.string.tag_battery_plugged), pluggedStr, encoderName)
+            .replaceTag(getString(R.string.tag_battery_info), battery.info, encoderName)
+            .replaceTag(getString(R.string.tag_battery_info_simple), batteryInfoSimple, encoderName)
+    }
+
+    //按需替换{{IPV4}}/{{IPV6}}/{{IP_LIST}}标签（读取本机网卡非回环地址，无需后台NetworkChangeReceiver）
+    private fun String.replaceIpTags(encoderName: String = ""): String {
+        if (TextUtils.isEmpty(this) || !this.contains("{{IP", ignoreCase = true)) return this
+
+        val nonLocalIps = CommonUtils.getIPAddresses()
+            .map { CommonUtils.removeInterfaceFromIP(it) }
+            .filter { ip ->
+                ip.isNotEmpty()
+                        && ip != "127.0.0.1"
+                        && ip != "::1"
+                        && !ip.startsWith("fe80:", ignoreCase = true)
+                        && !ip.startsWith("fec0:", ignoreCase = true)
+            }
+        val ipv4 = nonLocalIps.firstOrNull { !it.contains(":") } ?: ""
+        val ipv6 = nonLocalIps.firstOrNull { it.contains(":") } ?: ""
+        val ipList = nonLocalIps.joinToString("\n")
+        return this.replaceTag(getString(R.string.tag_ipv4), ipv4, encoderName)
+            .replaceTag(getString(R.string.tag_ipv6), ipv6, encoderName)
+            .replaceTag(getString(R.string.tag_ip_list), ipList, encoderName)
+    }
+
+    //定位功能已移除：兼容旧模板，将遗留的{{LOCATION*}}标签替换为空字符串
     private fun String.replaceLocationTag(encoderName: String = ""): String {
-        if (TextUtils.isEmpty(this)) return this
+        if (TextUtils.isEmpty(this) || !this.contains("{{LOCATION", ignoreCase = true)) return this
 
-        val location = HttpServerUtils.apiLocationCache
-        var locationStr = location.toString()
-        var address = location.address
-        when (encoderName) {
-            "Gson" -> {
-                locationStr = toJsonStr(locationStr)
-                address = toJsonStr(address)
-            }
-
-            "URLEncoder" -> {
-                locationStr = URLEncoder.encode(locationStr, "UTF-8")
-                address = URLEncoder.encode(address, "UTF-8")
-            }
-        }
-        return this.replaceTag(getString(R.string.tag_location), locationStr)
-            .replaceTag(getString(R.string.tag_location_longitude), location.longitude.toString())
-            .replaceTag(getString(R.string.tag_location_latitude), location.latitude.toString())
-            .replaceTag(getString(R.string.tag_location_address), address)
+        return this.replaceTag(getString(R.string.tag_location), "", encoderName)
+            .replaceTag(getString(R.string.tag_location_longitude), "", encoderName)
+            .replaceTag(getString(R.string.tag_location_latitude), "", encoderName)
+            .replaceTag(getString(R.string.tag_location_address), "", encoderName)
     }
 
     //直接插入json字符串需要转义
