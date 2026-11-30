@@ -29,7 +29,12 @@ def keyPropsFile = rootProject.file('keystore/keystore.properties')
 if (keyPropsFile.exists()) {
     keyProps.load(new FileInputStream(keyPropsFile))
 }
-def hasKeystore = keyPropsFile.exists() && keyProps['storeFile'] && file(keyProps['storeFile']).exists()
+def resolvedStoreFile = null
+if (keyProps['storeFile']) {
+    def candidate = file(keyProps['storeFile'])
+    resolvedStoreFile = candidate.exists() ? candidate : rootProject.file(keyProps['storeFile'])
+}
+def hasKeystore = keyPropsFile.exists() && resolvedStoreFile != null && resolvedStoreFile.exists()
 
 //打包时，记得设置true启用
 if (isNeedPackage.toBoolean() && isUseBooster.toBoolean()) {
@@ -85,10 +90,6 @@ android {
                 arguments = [moduleName: project.getName()]
             }
         }
-
-        ndk {
-            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-        }
     }
 
     signingConfigs {
@@ -96,14 +97,18 @@ android {
             release {
                 keyAlias keyProps['keyAlias']
                 keyPassword keyProps['keyPassword']
-                storeFile file(keyProps['storeFile'])
+                storeFile resolvedStoreFile
                 storePassword keyProps['storePassword']
+                v1SigningEnabled true
+                v2SigningEnabled true
             }
             debug {
                 keyAlias keyProps['keyAlias']
                 keyPassword keyProps['keyPassword']
-                storeFile file(keyProps['storeFile'])
+                storeFile resolvedStoreFile
                 storePassword keyProps['storePassword']
+                v1SigningEnabled true
+                v2SigningEnabled true
             }
         }
     }
@@ -146,16 +151,12 @@ android {
         }
     }
 
-    //ABI配置——按CPU架构分别打包
+    // 纯 Java/Kotlin 应用（无原生 .so 依赖），直接输出单一通用 APK（原生兼容 Android 15/16 16 KB 页面大小）
     splits {
         abi {
-            enable true
-            reset()
-            include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-            universalApk true
+            enable false
         }
     }
-    def abiCodes = ['universal': 1, 'armeabi-v7a': 2, 'arm64-v8a': 3, 'x86': 4, 'x86_64': 5]
     packagingOptions {
         jniLibs {
             excludes += ["kotlin/**"]
@@ -171,11 +172,7 @@ android {
 
     android.applicationVariants.configureEach { variant ->
         variant.outputs.each { output ->
-            //noinspection GrDeprecatedAPIUsage
-            def abiName = output.getFilter(com.android.build.OutputFile.ABI)
-            if (abiName == null) abiName = "universal"
-            output.versionCodeOverride = abiCodes.get(abiName, 0) * 100000 + variant.versionCode
-            output.outputFileName = "SmsF_${versionName}_${output.versionCode}_${abiName}_${variant.name}.apk"
+            output.outputFileName = "SmsF_${versionName}_${variant.versionCode}_universal_${variant.name}.apk"
 
             // 修改 output-metadata.json 追加编译日期、编译时间、Git Commit ID
             def assembleTaskName = "assemble${variant.name.capitalize()}"

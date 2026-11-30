@@ -76,16 +76,34 @@ class RootKeepAliveCommandsTest {
         assertTrue(api30.any { it.contains("AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore") })
         assertFalse(api30.any { it.contains("app_hibernation") })
 
-        // Android 12 (API 31)
+        // Android 12 / 12L (API 31–32)
         val api31 = RootKeepAliveCommands.buildDozeAndAppOpsCommands(pkg, userId = 0, sdkInt = 31)
         assertTrue(api31.any { it.contains("cmd app_hibernation set-state --user 0 $pkg false") })
         assertTrue(api31.any { it.contains("SCHEDULE_EXACT_ALARM allow") })
         assertFalse(api31.any { it.contains("SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS") })
 
-        // Android 13–15 (API 33–35)
+        val api32 = RootKeepAliveCommands.buildDozeAndAppOpsCommands(pkg, userId = 0, sdkInt = 32)
+        assertFalse(api32.any { it.contains("ACCESS_RESTRICTED_SETTINGS") })
+        assertFalse(api32.any { it.contains("RECEIVE_SENSITIVE_NOTIFICATIONS") })
+
+        // Android 13–14 (API 33–34)
+        val api33 = RootKeepAliveCommands.buildDozeAndAppOpsCommands(pkg, userId = 0, sdkInt = 33)
+        assertTrue(api33.any { it.contains("SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS allow") })
+        assertTrue(api33.any { it.contains("cmd appops set --user 0 $pkg ACCESS_RESTRICTED_SETTINGS allow") })
+        assertFalse(api33.any { it.contains("RECEIVE_SENSITIVE_NOTIFICATIONS") })
+        assertTrue(api33.all { it.endsWith("|| true") })
+
+        // Android 15–16 (API 35–36)
         val api35 = RootKeepAliveCommands.buildDozeAndAppOpsCommands(pkg, userId = 0, sdkInt = 35)
         assertTrue(api35.any { it.contains("SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS allow") })
+        assertTrue(api35.any { it.contains("cmd appops set --user 0 $pkg ACCESS_RESTRICTED_SETTINGS allow") })
+        assertTrue(api35.any { it.contains("cmd appops set --user 0 $pkg RECEIVE_SENSITIVE_NOTIFICATIONS allow") })
         assertTrue(api35.all { it.endsWith("|| true") })
+
+        val api36 = RootKeepAliveCommands.buildDozeAndAppOpsCommands(pkg, userId = 10, sdkInt = 36)
+        assertTrue(api36.any { it.contains("cmd appops set --user 10 $pkg ACCESS_RESTRICTED_SETTINGS allow") })
+        assertTrue(api36.any { it.contains("cmd appops set --user 10 $pkg RECEIVE_SENSITIVE_NOTIFICATIONS allow") })
+        assertTrue(api36.all { it.endsWith("|| true") })
     }
 
     @Test
@@ -155,7 +173,7 @@ class RootKeepAliveCommandsTest {
                 packageName = pkg,
                 userId = 0,
                 appUid = 10234,
-                sdkInt = 35,
+                sdkInt = 36,
                 workDir = workDir,
                 foregroundServiceComponent = fgService,
                 shortForegroundServiceComponent = shortFgService,
@@ -202,7 +220,7 @@ class RootKeepAliveCommandsTest {
                 packageName = pkg,
                 userId = 0,
                 appUid = 10234,
-                sdkInt = 35,
+                sdkInt = 36,
                 workDir = workDir,
                 foregroundServiceComponent = fgService,
                 shortForegroundServiceComponent = shortFgService,
@@ -219,7 +237,7 @@ class RootKeepAliveCommandsTest {
             packageName = pkg,
             userId = 0,
             appUid = 10234,
-            sdkInt = 35,
+            sdkInt = 36,
             workDir = workDir,
             config = RootKeepAliveConfig(enabled = true),
             alsoStartForegroundService = true
@@ -229,7 +247,7 @@ class RootKeepAliveCommandsTest {
             packageName = pkg,
             userId = 0,
             appPid = 1234,
-            sdkInt = 35,
+            sdkInt = 36,
             workDir = workDir
         )
 

@@ -146,6 +146,12 @@ object RootKeepAliveCommands {
         }
         if (sdkInt >= 33) {
             commands += "cmd appops set --user $safeUserId $pkg SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS allow 2>/dev/null || true"
+            // Unlocks Android 13–16 sideloaded Restricted Settings (Notification Access / Enhanced Confirmation Mode).
+            commands += "cmd appops set --user $safeUserId $pkg ACCESS_RESTRICTED_SETTINGS allow 2>/dev/null || true"
+        }
+        if (sdkInt >= 35) {
+            // Mitigates Android 15–16 OTP/2FA notification content redaction for NotificationListenerService.
+            commands += "cmd appops set --user $safeUserId $pkg RECEIVE_SENSITIVE_NOTIFICATIONS allow 2>/dev/null || true"
         }
 
         return commands

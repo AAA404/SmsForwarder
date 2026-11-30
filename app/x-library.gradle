@@ -21,8 +21,10 @@ configurations.each { configuration ->
         configuration.dependencies.add(dependencies.create(deps.xlibrary.xutil_sub))
         //XAOP切片
         configuration.dependencies.add(dependencies.create(deps.xlibrary.xaop_runtime))
-        //XHttp2
-        configuration.dependencies.add(dependencies.create(deps.xlibrary.xhttp2))
+        //XHttp2 (exclude conscrypt-android: 4 KB-aligned JNI only used on API < 22)
+        def xhttp2Dep = dependencies.create(deps.xlibrary.xhttp2)
+        xhttp2Dep.exclude(group: 'org.conscrypt', module: 'conscrypt-android')
+        configuration.dependencies.add(xhttp2Dep)
         configuration.dependencies.add(dependencies.create(deps.rxjava2))
         configuration.dependencies.add(dependencies.create(deps.rxandroid))
         configuration.dependencies.add(dependencies.create(deps.okhttp3))
