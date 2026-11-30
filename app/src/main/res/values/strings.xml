@@ -1291,8 +1291,8 @@
 
     <!-- Root Background Keep-Alive -->
     <string name="enable_root_keep_alive">启用 Root 后台保活（推荐已 Root 设备）</string>
-    <string name="enable_root_keep_alive_tips">支持 Android 8–15 (Magisk / KernelSU / APatch)：Doze/AppOps 放行、进程权重保护、防冻结与独立守护进程</string>
-    <string name="root_keep_alive_doze_appops">Doze 电池白名单 / AppOps / 待机分组放行</string>
+    <string name="enable_root_keep_alive_tips">支持 Android 8–16 (Magisk / KernelSU / APatch)：Doze/AppOps/厂商后台白名单、进程权重保护、防冻结与独立守护进程</string>
+    <string name="root_keep_alive_doze_appops">Doze / AppOps / 待机分组 / 厂商后台白名单</string>
     <string name="root_keep_alive_oom_adj">进程优先级保护 (oom_score_adj) 与防冻结解冻</string>
     <string name="root_keep_alive_watchdog">独立 Root 守护进程（进程被杀自动拉起）</string>
     <string name="root_keep_alive_notif_listener">自动恢复通知监听权限（需开启转发应用通知）</string>
@@ -1302,6 +1302,9 @@
     <string name="root_status_watchdog">守护进程：%s</string>
     <string name="root_status_oom">进程权重 (oom_score_adj)：%s</string>
     <string name="root_status_doze">Doze / 冻结状态：%s</string>
+    <string name="root_status_oem">厂商后台白名单 (ColorOS/Realme)：%s</string>
+    <string name="root_status_oem_whitelisted">已允许完全后台行为</string>
+    <string name="root_status_oem_restricted">未放行（可能被 HANS 冻结）</string>
     <string name="root_status_granted">已授权</string>
     <string name="root_status_denied">未授权 / 不可用</string>
     <string name="root_status_checking">检测中...</string>

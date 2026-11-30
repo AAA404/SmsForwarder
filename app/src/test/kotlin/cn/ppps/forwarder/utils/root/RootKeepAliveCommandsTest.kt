@@ -124,12 +124,58 @@ class RootKeepAliveCommandsTest {
     @Test
     fun buildStartForegroundServiceCommand_includesExplicitStartActionAndFallback() {
         val api26 = RootKeepAliveCommands.buildStartForegroundServiceCommand(fgService, "START", 0, sdkInt = 26)
-        assertTrue(api26.contains("am start-foreground-service --user 0 -n $fgService -a START"))
-        assertTrue(api26.contains("am startservice --user 0 -n $fgService -a START"))
+        assertTrue(api26.contains("am start-foreground-service --user 0 -n $fgService -a START -f 0x00000020"))
+        assertTrue(api26.contains("am startservice --user 0 -n $fgService -a START -f 0x00000020"))
 
         val api25 = RootKeepAliveCommands.buildStartForegroundServiceCommand(fgService, "START", 0, sdkInt = 25)
         assertFalse(api25.contains("start-foreground-service"))
-        assertTrue(api25.contains("am startservice --user 0 -n $fgService -a START"))
+        assertTrue(api25.contains("am startservice --user 0 -n $fgService -a START -f 0x00000020"))
+    }
+
+    @Test
+    fun buildOemBridgeCommand_validatesInputsAndUsesDynamicApkPath() {
+        val allow = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, userId = 0)
+        assertTrue(allow.contains("pm path com.oplus.battery"))
+        assertTrue(allow.contains("/data/oplus/os/battery"))
+        assertTrue(allow.contains("/data/oplus/os/bpm"))
+        assertTrue(allow.contains("pm path '$pkg'"))
+        assertTrue(allow.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-allow' '$pkg' 0"))
+        assertTrue(allow.contains("|| true"))
+
+        val remove = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_REMOVE, pkg, userId = 10)
+        assertTrue(remove.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-remove' '$pkg' 10"))
+
+        val status = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_STATUS, pkg, userId = 0)
+        assertTrue(status.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-status' '$pkg' 0"))
+
+        assertThrowsIllegalArg {
+            RootKeepAliveCommands.buildOemBridgeCommand("invalid-cmd", pkg, 0)
+        }
+        assertThrowsIllegalArg {
+            RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, "bad;id", 0)
+        }
+    }
+
+    @Test
+    fun buildDisableAndCleanScript_conditionallyIncludesOemRemoval() {
+        val withOem = RootKeepAliveCommands.buildDisableAndCleanScript(
+            packageName = pkg,
+            userId = 0,
+            workDir = workDir,
+            removeOemWhitelist = true
+        )
+        assertTrue(withOem.contains("kill -TERM"))
+        assertTrue(withOem.contains(RootKeepAliveCommands.SENTINEL_APPLY_WD_STOP))
+        assertTrue(withOem.contains("'oplus-remove' '$pkg' 0"))
+
+        val withoutOem = RootKeepAliveCommands.buildDisableAndCleanScript(
+            packageName = pkg,
+            userId = 0,
+            workDir = workDir,
+            removeOemWhitelist = false
+        )
+        assertTrue(withoutOem.contains("kill -TERM"))
+        assertFalse(withoutOem.contains("oplus-remove"))
     }
 
     @Test
@@ -196,10 +242,15 @@ class RootKeepAliveCommandsTest {
         assertTrue(script.contains("[ -f \"\$STOP_FILE\" ] && break"))
         assertTrue(script.contains("[ -d \"\$WORK_DIR\" ] || break"))
         assertTrue(script.contains("trap 'cleanup' TERM INT HUP"))
-        assertTrue(script.contains("am start-foreground-service --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\""))
+        assertTrue(script.contains("am start-foreground-service --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\" -f 0x00000020"))
         assertTrue(script.contains("cmd notification allow_listener \"\$NOTIF_COMP\""))
         assertTrue(script.contains("/oom_score_adj"))
+        assertTrue(script.contains("thaw_cgroup_v2_ancestors"))
+        assertTrue(script.contains("cgroup.events"))
         assertTrue(script.contains("cgroup.freeze"))
+        assertTrue(script.contains("/sys/fs/cgroup/apps/uid_\${APP_UID}/cgroup.freeze"))
+        assertTrue(script.contains("ensure_oplus_oem_exemption"))
+        assertTrue(script.contains("OEM_REENSURE_COOLDOWN=600"))
         assertTrue(script.contains("freezer.state"))
         assertTrue(script.contains("T (stopped)"))
         assertTrue(script.contains("pidof 'cn.ppps.forwarder' 'cn.ppps.forwarder:bg'"))
@@ -243,18 +294,115 @@ class RootKeepAliveCommandsTest {
             alsoStartForegroundService = true
         )
         val stopScript = RootKeepAliveCommands.buildStopWatchdogCommand(workDir)
+        val disableScript = RootKeepAliveCommands.buildDisableAndCleanScript(
+            packageName = pkg,
+            userId = 0,
+            workDir = workDir,
+            removeOemWhitelist = true
+        )
         val statusScript = RootKeepAliveCommands.buildStatusQueryScript(
             packageName = pkg,
             userId = 0,
             appPid = 1234,
             sdkInt = 36,
-            workDir = workDir
+            workDir = workDir,
+            appUid = 10303
         )
+        val oemScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, 0)
 
         assertShSyntaxValid("watchdog.sh", watchdogScript)
         assertShSyntaxValid("apply.sh", applyScript)
         assertShSyntaxValid("stop.sh", stopScript)
+        assertShSyntaxValid("disable.sh", disableScript)
         assertShSyntaxValid("status.sh", statusScript)
+        assertShSyntaxValid("oem.sh", oemScript)
+    }
+
+    @Test
+    fun cgroupV2AncestorWalk_detectsAndThawsColorOsAppsUidParentCgroup() {
+        val shBinary = File("/bin/sh")
+        assumeTrue("Skipping /bin/sh runtime check because /bin/sh is not available", shBinary.exists() && shBinary.canExecute())
+
+        // Simulate ColorOS 16 / Realme UI 7.0 nested cgroup layout:
+        // /sys/fs/cgroup/apps/uid_10303/cgroup.freeze == 1 (parent frozen by HANS)
+        // /sys/fs/cgroup/apps/uid_10303/pid_22942/cgroup.freeze == 0 (child inherits freeze)
+        // /sys/fs/cgroup/apps/uid_10303/pid_22942/cgroup.events == "populated 1\nfrozen 1\n"
+        val mockRoot = File.createTempFile("smsf_cg_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val cgRoot = File(mockRoot, "sys_cgroup")
+            val appsDir = File(cgRoot, "apps").apply { mkdirs() }
+            val uidDir = File(appsDir, "uid_10303").apply { mkdirs() }
+            val pidDir = File(uidDir, "pid_22942").apply { mkdirs() }
+            val rootFreeze = File(cgRoot, "cgroup.freeze").apply { writeText("1\n") } // must NOT be touched!
+            val appsFreeze = File(appsDir, "cgroup.freeze").apply { writeText("0\n") }
+            val uidFreeze = File(uidDir, "cgroup.freeze").apply { writeText("1\n") }
+            val pidFreeze = File(pidDir, "cgroup.freeze").apply { writeText("0\n") }
+            val pidEvents = File(pidDir, "cgroup.events").apply { writeText("populated 1\nfrozen 1\n") }
+
+            // 1. Extract and execute the exact thaw_cgroup_v2_ancestors function from buildPinOomAndUnfreezeScript
+            val pinScript = RootKeepAliveCommands.buildPinOomAndUnfreezeScript(pkg, appUid = 10303)
+            val fnStart = pinScript.indexOf("thaw_cgroup_v2_ancestors() {")
+            val fnEnd = pinScript.indexOf("\nprotect_pid()", fnStart)
+            assertTrue("thaw_cgroup_v2_ancestors must exist", fnStart >= 0 && fnEnd > fnStart)
+            val thawFn = pinScript.substring(fnStart, fnEnd)
+                .replace("/sys/fs/cgroup", cgRoot.absolutePath)
+
+            val runThaw = """
+                ANY_FROZEN=0
+                $thawFn
+                thaw_cgroup_v2_ancestors '/apps/uid_10303/pid_22942'
+                echo "ANY_FROZEN=${'$'}ANY_FROZEN"
+            """.trimIndent()
+            val thawOut = runSh(runThaw)
+            assertTrue("Expected ANY_FROZEN=1, got:\n$thawOut", thawOut.contains("ANY_FROZEN=1"))
+            assertEquals("Parent UID cgroup must be thawed to 0", "0", uidFreeze.readText().trim())
+            assertEquals("PID cgroup remains 0", "0", pidFreeze.readText().trim())
+            assertEquals("Apps cgroup remains 0", "0", appsFreeze.readText().trim())
+            assertEquals("Root cgroup must never be modified", "1", rootFreeze.readText().trim())
+
+            // 2. Verify buildStatusQueryScript ancestor walk detects parent freeze even when cgroup.events is unreadable
+            uidFreeze.writeText("1\n")
+            pidEvents.delete()
+            val statusScript = RootKeepAliveCommands.buildStatusQueryScript(
+                packageName = pkg,
+                userId = 0,
+                appPid = 22942,
+                sdkInt = 36,
+                workDir = workDir,
+                appUid = 10303
+            )
+            assertTrue(statusScript.contains("cgroup.events"))
+            assertTrue(statusScript.contains("/sys/fs/cgroup/apps/uid_\${APP_UID}/cgroup.freeze"))
+            assertTrue(statusScript.contains("SMSF_FROZEN="))
+            assertTrue(statusScript.contains("'oplus-status' '$pkg' 0"))
+
+            val mockProc = File(mockRoot, "proc_22942").apply { mkdirs() }
+            File(mockProc, "cgroup").writeText("0::/apps/uid_10303/pid_22942\n")
+            val frzStart = statusScript.indexOf("FRZ=\"unknown\"")
+            val frzEnd = statusScript.indexOf("echo \"SMSF_FROZEN=\$FRZ\"", frzStart)
+            assertTrue(frzStart >= 0 && frzEnd > frzStart)
+            val frzSnippet = statusScript.substring(frzStart, frzEnd + "echo \"SMSF_FROZEN=\$FRZ\"".length)
+                .replace("/proc/\$APP_PID", mockProc.absolutePath)
+                .replace("/sys/fs/cgroup", cgRoot.absolutePath)
+            val statusOut = runSh("APP_PID=22942\nAPP_UID=10303\n$frzSnippet")
+            assertTrue("Status snippet must detect parent UID freeze, got:\n$statusOut", statusOut.contains("SMSF_FROZEN=1"))
+
+            // 3. Also verify cgroup.events `frozen 1` alone triggers SMSF_FROZEN=1
+            uidFreeze.writeText("0\n")
+            pidEvents.writeText("populated 1\nfrozen 1\n")
+            val eventsOut = runSh("APP_PID=22942\nAPP_UID=10303\n$frzSnippet")
+            assertTrue("Status snippet must detect cgroup.events frozen 1, got:\n$eventsOut", eventsOut.contains("SMSF_FROZEN=1"))
+
+            // 4. When both cgroup.events and all ancestors are 0 -> SMSF_FROZEN=0
+            pidEvents.writeText("populated 1\nfrozen 0\n")
+            val unfrozenOut = runSh("APP_PID=22942\nAPP_UID=10303\n$frzSnippet")
+            assertTrue("Status snippet must report unfrozen when all 0, got:\n$unfrozenOut", unfrozenOut.contains("SMSF_FROZEN=0"))
+        } finally {
+            mockRoot.deleteRecursively()
+        }
     }
 
     @Test
@@ -269,6 +417,7 @@ class RootKeepAliveCommandsTest {
             SMSF_FROZEN=0
             SMSF_DOZE=1
             SMSF_APPOPS=Uid mode: RUN_ANY_IN_BACKGROUND: allow
+            SMSF_OEM_OPLUS_BG=1
         """.trimIndent()
 
         val status = RootKeepAliveCommands.parseStatusOutput(
@@ -289,6 +438,7 @@ class RootKeepAliveCommandsTest {
         assertEquals(true, status.dozeWhitelisted)
         assertEquals(true, status.appOpsAllowed)
         assertEquals(FreezeState.UNFROZEN, status.freezeState)
+        assertEquals(true, status.oemWhitelistActive)
         assertEquals(9999L, status.checkedAtMs)
         assertNull(status.detailMessage)
     }
@@ -311,6 +461,7 @@ class RootKeepAliveCommandsTest {
         assertEquals(true, denied.dozeWhitelisted)
         assertNull(denied.appOpsAllowed)
         assertEquals(FreezeState.UNKNOWN, denied.freezeState)
+        assertNull(denied.oemWhitelistActive)
         assertEquals("Permission denied", denied.detailMessage)
 
         val frozen = RootKeepAliveCommands.parseStatusOutput(
@@ -324,6 +475,7 @@ class RootKeepAliveCommandsTest {
                 SMSF_FROZEN=1
                 SMSF_DOZE=0
                 SMSF_APPOPS=Uid mode: RUN_ANY_IN_BACKGROUND: ignore
+                SMSF_OEM_OPLUS_BG=0
                 """.trimIndent(),
                 ""
             ),
@@ -337,6 +489,30 @@ class RootKeepAliveCommandsTest {
         assertEquals(false, frozen.dozeWhitelisted)
         assertEquals(false, frozen.appOpsAllowed)
         assertEquals(FreezeState.FROZEN, frozen.freezeState)
+        assertEquals(false, frozen.oemWhitelistActive)
+
+        // Non-OPlus ROM omits SMSF_OEM_OPLUS_BG -> oemWhitelistActive remains null
+        val nonOplus = RootKeepAliveCommands.parseStatusOutput(
+            result = ShellResult(0, "SMSF_ROOT=1\nSMSF_FROZEN=0\n", "")
+        )
+        assertTrue(nonOplus.rootGranted)
+        assertNull(nonOplus.oemWhitelistActive)
+    }
+
+    private fun runSh(script: String): String {
+        val tempFile = File.createTempFile("smsf_run_", ".sh")
+        try {
+            tempFile.writeText(script, Charsets.UTF_8)
+            val proc = ProcessBuilder("/bin/sh", tempFile.absolutePath)
+                .redirectErrorStream(true)
+                .start()
+            val output = proc.inputStream.bufferedReader(Charsets.UTF_8).readText()
+            val exitCode = proc.waitFor()
+            assertEquals("POSIX sh execution failed (exit=$exitCode):\n$output", 0, exitCode)
+            return output
+        } finally {
+            tempFile.delete()
+        }
     }
 
     private fun assertShSyntaxValid(label: String, script: String) {

@@ -1260,8 +1260,8 @@
 
     <!-- Root Background Keep-Alive -->
     <string name="enable_root_keep_alive">Enable Root Keep-Alive (Rooted Devices)</string>
-    <string name="enable_root_keep_alive_tips">Android 8–15 (Magisk / KernelSU / APatch): Doze/AppOps allowlist, OOM priority pinning, unfreeze &amp; independent watchdog</string>
-    <string name="root_keep_alive_doze_appops">Doze Whitelist, AppOps &amp; Active Standby Bucket</string>
+    <string name="enable_root_keep_alive_tips">Android 8–16 (Magisk / KernelSU / APatch): Doze/AppOps/OEM whitelist, OOM priority pinning, unfreeze &amp; independent watchdog</string>
+    <string name="root_keep_alive_doze_appops">Doze, AppOps, Standby Bucket &amp; OEM Whitelist</string>
     <string name="root_keep_alive_oom_adj">Process Priority Pinning (oom_score_adj) &amp; Unfreeze</string>
     <string name="root_keep_alive_watchdog">Independent Root Watchdog (Auto-Revive on Kill)</string>
     <string name="root_keep_alive_notif_listener">Auto-Restore Notification Listener (Requires App Notify)</string>
@@ -1271,6 +1271,9 @@
     <string name="root_status_watchdog">Watchdog: %s</string>
     <string name="root_status_oom">oom_score_adj: %s</string>
     <string name="root_status_doze">Doze / Freezer: %s</string>
+    <string name="root_status_oem">OEM Background Whitelist (ColorOS/Realme): %s</string>
+    <string name="root_status_oem_whitelisted">Allowed (Exempt from HANS Freezer)</string>
+    <string name="root_status_oem_restricted">Not Whitelisted (May be frozen by HANS)</string>
     <string name="root_status_granted">Granted</string>
     <string name="root_status_denied">Denied / Unavailable</string>
     <string name="root_status_checking">Checking...</string>

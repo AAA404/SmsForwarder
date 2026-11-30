@@ -14,6 +14,7 @@ object RootKeepAliveConstants {
     const val DEFAULT_FOREGROUND_SERVICE_CLASS = "cn.ppps.forwarder.service.ForegroundService"
     const val DEFAULT_NOTIFICATION_SERVICE_CLASS = "cn.ppps.forwarder.service.NotificationService"
     const val DEFAULT_START_ACTION = "START"
+    const val OEM_BRIDGE_CLASS = "cn.ppps.forwarder.utils.root.RootOemBridge"
 
     /** SYSTEM_ADJ (-900): protects from Android lmkd & OEM killers without risking kernel OOM panic. */
     const val DEFAULT_OOM_SCORE_ADJ = -900
@@ -24,13 +25,16 @@ object RootKeepAliveConstants {
     const val MIN_WATCHDOG_INTERVAL_SECONDS = 10
     const val MAX_WATCHDOG_INTERVAL_SECONDS = 300
 
+    /** Rate-limit cooldown (seconds) for watchdog OEM HANS exemption re-application when a freeze is detected. */
+    const val WATCHDOG_OEM_REENSURE_COOLDOWN_SECONDS = 600
+
     /** Allows time for interactive Magisk / SuperSU grant prompt on first activation. */
     const val INTERACTIVE_ROOT_CHECK_TIMEOUT_MS = 15_000L
-    const val DEFAULT_COMMAND_TIMEOUT_MS = 8_000L
-    const val STOP_WATCHDOG_TIMEOUT_MS = 6_000L
+    const val DEFAULT_COMMAND_TIMEOUT_MS = 12_000L
+    const val STOP_WATCHDOG_TIMEOUT_MS = 8_000L
 
     const val DEFAULT_APPLY_DEBOUNCE_MS = 3_000L
-    const val WATCHDOG_STARTUP_VERIFY_DELAY_MS = 350L
+    const val WATCHDOG_STARTUP_VERIFY_DELAY_MS = 600L
 }
 
 /**
@@ -109,6 +113,12 @@ data class RootKeepAliveStatus(
     val dozeWhitelisted: Boolean? = null,
     val appOpsAllowed: Boolean? = null,
     val freezeState: FreezeState = FreezeState.UNKNOWN,
+    /**
+     * OEM background-allow exemption status (e.g., ColorOS / Realme UI / OxygenOS HANS
+     * `ThirdWhiteAppList` / "Allow background activity"). `null` on non-OPlus ROMs or when
+     * root was not granted.
+     */
+    val oemWhitelistActive: Boolean? = null,
     val checkedAtMs: Long = System.currentTimeMillis(),
     val detailMessage: String? = null
 ) {
@@ -122,6 +132,7 @@ data class RootKeepAliveStatus(
 data class RootApplyReport(
     val rootGranted: Boolean,
     val appliedDozeAndAppOps: Boolean = false,
+    val appliedOemExemption: Boolean = false,
     val appliedOomScoreAdj: Boolean = false,
     val appliedNotificationListener: Boolean = false,
     val watchdogStarted: Boolean = false,

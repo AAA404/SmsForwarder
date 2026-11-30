@@ -26,11 +26,21 @@ object RootKeepAliveCommands {
     const val SENTINEL_FROZEN = "SMSF_FROZEN"
     const val SENTINEL_DOZE = "SMSF_DOZE"
     const val SENTINEL_APPOPS = "SMSF_APPOPS"
+    const val SENTINEL_OEM_OPLUS_BG = "SMSF_OEM_OPLUS_BG"
+    const val SENTINEL_OEM_OPLUS_STARTUP = "SMSF_OEM_OPLUS_STARTUP"
+    const val SENTINEL_OEM_OPLUS_ALLOW = "SMSF_OEM_OPLUS_ALLOW"
+    const val SENTINEL_OEM_OPLUS_REMOVE = "SMSF_OEM_OPLUS_REMOVE"
     const val SENTINEL_APPLY_DOZE = "SMSF_APPLY_DOZE"
     const val SENTINEL_APPLY_NOTIF = "SMSF_APPLY_NOTIF"
     const val SENTINEL_APPLY_OOM = "SMSF_APPLY_OOM"
     const val SENTINEL_APPLY_WD_START = "SMSF_APPLY_WD_START"
     const val SENTINEL_APPLY_WD_STOP = "SMSF_APPLY_WD_STOP"
+
+    private val ALLOWED_OEM_BRIDGE_COMMANDS = setOf(
+        RootOemBridge.CMD_OPLUS_ALLOW,
+        RootOemBridge.CMD_OPLUS_REMOVE,
+        RootOemBridge.CMD_OPLUS_STATUS
+    )
 
     fun validatePackageName(packageName: String): String {
         require(PACKAGE_NAME_REGEX.matches(packageName)) {
@@ -177,7 +187,8 @@ object RootKeepAliveCommands {
     }
 
     /**
-     * Builds the `am start-foreground-service` / `am startservice` command with explicit `-a <action>`.
+     * Builds the `am start-foreground-service` / `am startservice` command with explicit `-a <action>`
+     * and `FLAG_INCLUDE_STOPPED_PACKAGES` (`0x00000020`) so recovery succeeds even after `am force-stop`.
      */
     fun buildStartForegroundServiceCommand(
         component: String,
@@ -189,9 +200,45 @@ object RootKeepAliveCommands {
         val safeAction = validateAction(action)
         val safeUserId = userId.coerceAtLeast(0)
         return if (sdkInt >= 26) {
-            "am start-foreground-service --user $safeUserId -n $comp -a $safeAction 2>/dev/null || am startservice --user $safeUserId -n $comp -a $safeAction 2>/dev/null || true"
+            "am start-foreground-service --user $safeUserId -n $comp -a $safeAction -f 0x00000020 2>/dev/null || am startservice --user $safeUserId -n $comp -a $safeAction -f 0x00000020 2>/dev/null || true"
         } else {
-            "am startservice --user $safeUserId -n $comp -a $safeAction 2>/dev/null || true"
+            "am startservice --user $safeUserId -n $comp -a $safeAction -f 0x00000020 2>/dev/null || true"
+        }
+    }
+
+    /**
+     * Builds a soft-failing shell snippet that invokes [RootOemBridge] via `app_process` (UID 0)
+     * on OPlus / ColorOS / Realme UI / OxygenOS devices.
+     *
+     * Dynamically resolves `APK_PATH` via `pm path` so APK updates never stale the classpath,
+     * and skips cleanly with zero `app_process` overhead on non-OPlus ROMs.
+     */
+    fun buildOemBridgeCommand(
+        command: String,
+        packageName: String,
+        userId: Int
+    ): String {
+        require(command in ALLOWED_OEM_BRIDGE_COMMANDS) {
+            "Unsupported OEM bridge command: $command"
+        }
+        val pkg = validatePackageName(packageName)
+        val safeUserId = userId.coerceAtLeast(0)
+        val bridgeClass = RootKeepAliveConstants.OEM_BRIDGE_CLASS
+        return buildString {
+            appendLine("if [ -d /data/oplus/os/battery ] || [ -d /data/oplus/os/bpm ] || [ -d /data/oppo/coloros/battery ] || [ -d /data/oppo/coloros/bpm ] || pm path com.oplus.battery >/dev/null 2>&1; then")
+            appendLine("    APK_PATH=\"\"")
+            appendLine("    for _P in \$(pm path ${shellQuote(pkg)} 2>/dev/null); do")
+            appendLine("        _P=\${_P#package:}")
+            appendLine("        case \"\$_P\" in")
+            appendLine("            */base.apk) APK_PATH=\"\$_P\"; break ;;")
+            appendLine("            *.apk) [ -z \"\$APK_PATH\" ] && APK_PATH=\"\$_P\" ;;")
+            appendLine("        esac")
+            appendLine("    done")
+            appendLine("    APP_PROC=\$(command -v app_process 2>/dev/null || echo /system/bin/app_process)")
+            appendLine("    if [ -n \"\$APK_PATH\" ] && [ -r \"\$APK_PATH\" ] && [ -x \"\$APP_PROC\" ]; then")
+            appendLine("        CLASSPATH=\"\$APK_PATH\" \"\$APP_PROC\" /system/bin $bridgeClass ${shellQuote(command)} ${shellQuote(pkg)} $safeUserId 2>/dev/null || true")
+            appendLine("    fi")
+            appendLine("fi")
         }
     }
 
@@ -276,6 +323,9 @@ object RootKeepAliveCommands {
             appendLine("OOM_ADJ=$oomAdj")
             appendLine("ENABLE_UNFREEZE=${if (spec.enableUnfreeze) 1 else 0}")
             appendLine("ENABLE_NOTIF_LISTENER=${if (spec.enableNotificationListenerGuard) 1 else 0}")
+            appendLine("OEM_REENSURE_COOLDOWN=${RootKeepAliveConstants.WATCHDOG_OEM_REENSURE_COOLDOWN_SECONDS}")
+            appendLine("LAST_OEM_ENSURE_EPOCH=0")
+            appendLine("ANY_FROZEN=0")
             appendLine()
             appendLine("SLEEP_PID=\"\"")
             appendLine()
@@ -332,11 +382,20 @@ object RootKeepAliveCommands {
             append(buildProcessProtectionFunctions(pidofTargets))
             appendLine("start_foreground_service() {")
             appendLine("    if [ \"\$SDK_INT\" -ge 26 ]; then")
-            appendLine("        am start-foreground-service --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\" >/dev/null 2>&1 \\")
-            appendLine("            || am startservice --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\" >/dev/null 2>&1")
+            appendLine("        am start-foreground-service --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\" -f 0x00000020 >/dev/null 2>&1 \\")
+            appendLine("            || am startservice --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\" -f 0x00000020 >/dev/null 2>&1")
             appendLine("    else")
-            appendLine("        am startservice --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\" >/dev/null 2>&1")
+            appendLine("        am startservice --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\" -f 0x00000020 >/dev/null 2>&1")
             appendLine("    fi")
+            appendLine("}")
+            appendLine()
+            appendLine("ensure_oplus_oem_exemption() {")
+            val oemLines = buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, safeUserId)
+                .trimEnd()
+                .lines()
+            for (line in oemLines) {
+                appendLine("    $line")
+            }
             appendLine("}")
             appendLine()
             appendLine("ensure_notif_listener() {")
@@ -378,9 +437,25 @@ object RootKeepAliveCommands {
             appendLine("        fi")
             appendLine("    fi")
             appendLine()
+            appendLine("    ANY_FROZEN=0")
             appendLine("    for P in \$(find_all_app_pids); do")
             appendLine("        protect_pid \"\$P\"")
             appendLine("    done")
+            appendLine()
+            appendLine("    if [ \"\$ENABLE_UNFREEZE\" = \"1\" ] && [ \"\$ANY_FROZEN\" = \"1\" ]; then")
+            appendLine("        NOW_EPOCH=\$(date +%s 2>/dev/null)")
+            appendLine("        case \"\$NOW_EPOCH\" in")
+            appendLine("            ''|*[!0-9]*) NOW_EPOCH=0 ;;")
+            appendLine("        esac")
+            appendLine("        if [ \"\$LAST_OEM_ENSURE_EPOCH\" -eq 0 ] || [ \"\$NOW_EPOCH\" -eq 0 ] || [ \$((NOW_EPOCH - LAST_OEM_ENSURE_EPOCH)) -ge \"\$OEM_REENSURE_COOLDOWN\" ]; then")
+            appendLine("            ensure_oplus_oem_exemption >/dev/null 2>&1")
+            appendLine("            if [ \"\$NOW_EPOCH\" -gt 0 ]; then")
+            appendLine("                LAST_OEM_ENSURE_EPOCH=\"\$NOW_EPOCH\"")
+            appendLine("            else")
+            appendLine("                LAST_OEM_ENSURE_EPOCH=1")
+            appendLine("            fi")
+            appendLine("        fi")
+            appendLine("    fi")
             appendLine()
             appendLine("    if [ \"\$RESTARTED\" = \"1\" ] || [ \$((TICK % 10)) -eq 0 ]; then")
             appendLine("        ensure_notif_listener")
@@ -466,6 +541,26 @@ object RootKeepAliveCommands {
     }
 
     /**
+     * Builds the disable/cleanup script that stops any running watchdog daemon and optionally
+     * reverses OEM background-allow exemptions (e.g. ColorOS / Realme UI `power_control_remove_white_list`).
+     */
+    fun buildDisableAndCleanScript(
+        packageName: String,
+        userId: Int,
+        workDir: String,
+        removeOemWhitelist: Boolean = true
+    ): String {
+        val pkg = validatePackageName(packageName)
+        val safeUserId = userId.coerceAtLeast(0)
+        return buildString {
+            append(buildStopWatchdogCommand(workDir))
+            if (removeOemWhitelist) {
+                append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_REMOVE, pkg, safeUserId))
+            }
+        }
+    }
+
+    /**
      * Builds the shell snippet that clears the stop flag and launches the detached watchdog daemon.
      * Redirects stdin/stdout/stderr to `/dev/null` so the launching `su` session exits immediately.
      */
@@ -526,6 +621,7 @@ object RootKeepAliveCommands {
                 for (cmd in buildDozeAndAppOpsCommands(pkg, safeUserId, sdkInt)) {
                     appendLine(cmd)
                 }
+                append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, safeUserId))
                 appendLine("echo \"$SENTINEL_APPLY_DOZE=1\"")
             }
             if (config.enableNotificationListenerGuard) {
@@ -564,17 +660,20 @@ object RootKeepAliveCommands {
         userId: Int,
         appPid: Int,
         sdkInt: Int,
-        workDir: String
+        workDir: String,
+        appUid: Int = 0
     ): String {
         val pkg = validatePackageName(packageName)
         val safeUserId = userId.coerceAtLeast(0)
         val safePid = appPid.coerceAtLeast(0)
+        val safeUid = appUid.coerceAtLeast(0)
         val safeDir = validateWorkDir(workDir)
 
         return buildString {
             appendLine("PKG=${shellQuote(pkg)}")
             appendLine("USER_ID=$safeUserId")
             appendLine("APP_PID=$safePid")
+            appendLine("APP_UID=$safeUid")
             appendLine("SDK_INT=$sdkInt")
             appendLine("WORK_DIR=${shellQuote(safeDir)}")
             appendLine("SCRIPT_TAG=${shellQuote(RootKeepAliveConstants.WATCHDOG_SCRIPT_NAME)}")
@@ -608,8 +707,32 @@ object RootKeepAliveCommands {
             appendLine("        case \"\$LINE\" in")
             appendLine("            0::*)")
             appendLine("                CG=\${LINE#0::}")
-            appendLine("                if [ -n \"\$CG\" ] && [ -r \"/sys/fs/cgroup\${CG}/cgroup.freeze\" ]; then")
-            appendLine("                    FRZ=\$(cat \"/sys/fs/cgroup\${CG}/cgroup.freeze\" 2>/dev/null)")
+            appendLine("                if [ -n \"\$CG\" ] && [ \"\$CG\" != \"/\" ]; then")
+            appendLine("                    if [ -r \"/sys/fs/cgroup\${CG}/cgroup.events\" ]; then")
+            appendLine("                        while IFS= read -r EVLINE; do")
+            appendLine("                            case \"\$EVLINE\" in")
+            appendLine("                                \"frozen 1\"*) FRZ=\"1\"; break ;;")
+            appendLine("                                \"frozen 0\"*) [ \"\$FRZ\" = \"unknown\" ] && FRZ=\"0\" ;;")
+            appendLine("                            esac")
+            appendLine("                        done < \"/sys/fs/cgroup\${CG}/cgroup.events\"")
+            appendLine("                    fi")
+            appendLine("                    if [ \"\$FRZ\" != \"1\" ]; then")
+            appendLine("                        CUR=\"\$CG\"")
+            appendLine("                        while [ -n \"\$CUR\" ] && [ \"\$CUR\" != \"/\" ]; do")
+            appendLine("                            if [ -r \"/sys/fs/cgroup\${CUR}/cgroup.freeze\" ]; then")
+            appendLine("                                CVAL=\$(cat \"/sys/fs/cgroup\${CUR}/cgroup.freeze\" 2>/dev/null)")
+            appendLine("                                if [ \"\$CVAL\" = \"1\" ]; then")
+            appendLine("                                    FRZ=\"1\"")
+            appendLine("                                    break")
+            appendLine("                                elif [ \"\$CVAL\" = \"0\" ] && [ \"\$FRZ\" = \"unknown\" ]; then")
+            appendLine("                                    FRZ=\"0\"")
+            appendLine("                                fi")
+            appendLine("                            fi")
+            appendLine("                            NEXT=\${CUR%/*}")
+            appendLine("                            [ \"\$NEXT\" = \"\$CUR\" ] && break")
+            appendLine("                            CUR=\"\$NEXT\"")
+            appendLine("                        done")
+            appendLine("                    fi")
             appendLine("                fi")
             appendLine("                ;;")
             appendLine("            *:freezer:*)")
@@ -626,6 +749,19 @@ object RootKeepAliveCommands {
             appendLine("        esac")
             appendLine("    done < \"/proc/\$APP_PID/cgroup\"")
             appendLine("fi")
+            appendLine("if [ \"\$FRZ\" != \"1\" ] && [ \"\$APP_UID\" -gt 0 ]; then")
+            appendLine("    for UCG in \"/sys/fs/cgroup/apps/uid_\${APP_UID}/cgroup.freeze\" \"/sys/fs/cgroup/uid_\${APP_UID}/cgroup.freeze\"; do")
+            appendLine("        if [ -r \"\$UCG\" ]; then")
+            appendLine("            UVAL=\$(cat \"\$UCG\" 2>/dev/null)")
+            appendLine("            if [ \"\$UVAL\" = \"1\" ]; then")
+            appendLine("                FRZ=\"1\"")
+            appendLine("                break")
+            appendLine("            elif [ \"\$UVAL\" = \"0\" ] && [ \"\$FRZ\" = \"unknown\" ]; then")
+            appendLine("                FRZ=\"0\"")
+            appendLine("            fi")
+            appendLine("        fi")
+            appendLine("    done")
+            appendLine("fi")
             appendLine("echo \"$SENTINEL_FROZEN=\$FRZ\"")
             val pkgRegex = pkg.replace(".", "\\.")
             appendLine("DOZE_OUT=\$(dumpsys deviceidle whitelist 2>/dev/null || cmd deviceidle whitelist 2>/dev/null)")
@@ -641,6 +777,7 @@ object RootKeepAliveCommands {
             appendLine("fi")
             appendLine("APPOPS_ONE=\$(echo \"\$APPOPS_OUT\" | tr '\\n' ' ')")
             appendLine("echo \"$SENTINEL_APPOPS=\$APPOPS_ONE\"")
+            append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_STATUS, pkg, safeUserId))
         }
     }
 
@@ -705,6 +842,12 @@ object RootKeepAliveCommands {
             freezeRaw == "0" || freezeRaw.startsWith("THAWED") -> FreezeState.UNFROZEN
             else -> FreezeState.UNKNOWN
         }
+        val oemWhitelistActive = when {
+            !rootGranted -> null
+            map[SENTINEL_OEM_OPLUS_BG] == "1" -> true
+            map[SENTINEL_OEM_OPLUS_BG] == "0" -> false
+            else -> null
+        }
         val detail = when {
             result.error != null -> result.error
             !rootGranted && result.stderr.isNotBlank() -> result.stderr.trim()
@@ -721,6 +864,7 @@ object RootKeepAliveCommands {
             dozeWhitelisted = dozeWhitelisted,
             appOpsAllowed = appOpsAllowed,
             freezeState = freezeState,
+            oemWhitelistActive = oemWhitelistActive,
             checkedAtMs = checkedAtMs,
             detailMessage = detail
         )
@@ -755,6 +899,44 @@ object RootKeepAliveCommands {
         appendLine("    done")
         appendLine("}")
         appendLine()
+        appendLine("thaw_cgroup_v2_ancestors() {")
+        appendLine("    CG_PATH=\"\$1\"")
+        appendLine("    [ -n \"\$CG_PATH\" ] && [ \"\$CG_PATH\" != \"/\" ] || return")
+        appendLine("    if [ -r \"/sys/fs/cgroup\${CG_PATH}/cgroup.events\" ]; then")
+        appendLine("        while IFS= read -r EVLINE; do")
+        appendLine("            case \"\$EVLINE\" in")
+        appendLine("                \"frozen 1\"*)")
+        appendLine("                    ANY_FROZEN=1")
+        appendLine("                    break")
+        appendLine("                    ;;")
+        appendLine("            esac")
+        appendLine("        done < \"/sys/fs/cgroup\${CG_PATH}/cgroup.events\"")
+        appendLine("    fi")
+        appendLine("    REM=\${CG_PATH#/}")
+        appendLine("    PREFIX=\"\"")
+        appendLine("    while [ -n \"\$REM\" ]; do")
+        appendLine("        case \"\$REM\" in")
+        appendLine("            */*)")
+        appendLine("                SEG=\${REM%%/*}")
+        appendLine("                REM=\${REM#*/}")
+        appendLine("                ;;")
+        appendLine("            *)")
+        appendLine("                SEG=\"\$REM\"")
+        appendLine("                REM=\"\"")
+        appendLine("                ;;")
+        appendLine("        esac")
+        appendLine("        [ -n \"\$SEG\" ] || continue")
+        appendLine("        PREFIX=\"\${PREFIX}/\${SEG}\"")
+        appendLine("        if [ -r \"/sys/fs/cgroup\${PREFIX}/cgroup.freeze\" ]; then")
+        appendLine("            FRZ=\$(cat \"/sys/fs/cgroup\${PREFIX}/cgroup.freeze\" 2>/dev/null)")
+        appendLine("            if [ \"\$FRZ\" = \"1\" ]; then")
+        appendLine("                ANY_FROZEN=1")
+        appendLine("                [ -w \"/sys/fs/cgroup\${PREFIX}/cgroup.freeze\" ] && echo 0 > \"/sys/fs/cgroup\${PREFIX}/cgroup.freeze\" 2>/dev/null")
+        appendLine("            fi")
+        appendLine("        fi")
+        appendLine("    done")
+        appendLine("}")
+        appendLine()
         appendLine("protect_pid() {")
         appendLine("    P=\"\$1\"")
         appendLine("    [ -d \"/proc/\$P\" ] || return")
@@ -770,10 +952,7 @@ object RootKeepAliveCommands {
         appendLine("                case \"\$LINE\" in")
         appendLine("                    0::*)")
         appendLine("                        CG_PATH=\${LINE#0::}")
-        appendLine("                        if [ -n \"\$CG_PATH\" ] && [ -w \"/sys/fs/cgroup\${CG_PATH}/cgroup.freeze\" ]; then")
-        appendLine("                            FRZ=\$(cat \"/sys/fs/cgroup\${CG_PATH}/cgroup.freeze\" 2>/dev/null)")
-        appendLine("                            [ \"\$FRZ\" = \"1\" ] && echo 0 > \"/sys/fs/cgroup\${CG_PATH}/cgroup.freeze\" 2>/dev/null")
-        appendLine("                        fi")
+        appendLine("                        thaw_cgroup_v2_ancestors \"\$CG_PATH\"")
         appendLine("                        ;;")
         appendLine("                    *:freezer:*)")
         appendLine("                        CG_PATH=\${LINE#*:freezer:}")
@@ -781,7 +960,10 @@ object RootKeepAliveCommands {
         appendLine("                            if [ -w \"\${FROOT}\${CG_PATH}/freezer.state\" ]; then")
         appendLine("                                FRZ=\$(cat \"\${FROOT}\${CG_PATH}/freezer.state\" 2>/dev/null)")
         appendLine("                                case \"\$FRZ\" in")
-        appendLine("                                    FROZEN*|FREEZING*) echo THAWED > \"\${FROOT}\${CG_PATH}/freezer.state\" 2>/dev/null ;;")
+        appendLine("                                    FROZEN*|FREEZING*)")
+        appendLine("                                        ANY_FROZEN=1")
+        appendLine("                                        echo THAWED > \"\${FROOT}\${CG_PATH}/freezer.state\" 2>/dev/null")
+        appendLine("                                        ;;")
         appendLine("                                esac")
         appendLine("                            fi")
         appendLine("                        done")
@@ -789,14 +971,24 @@ object RootKeepAliveCommands {
         appendLine("                esac")
         appendLine("            done < \"/proc/\$P/cgroup\"")
         appendLine("        fi")
-        appendLine("        if [ \"\$APP_UID\" -gt 0 ] && [ -w \"/sys/fs/cgroup/uid_\${APP_UID}/cgroup.freeze\" ]; then")
-        appendLine("            FRZ=\$(cat \"/sys/fs/cgroup/uid_\${APP_UID}/cgroup.freeze\" 2>/dev/null)")
-        appendLine("            [ \"\$FRZ\" = \"1\" ] && echo 0 > \"/sys/fs/cgroup/uid_\${APP_UID}/cgroup.freeze\" 2>/dev/null")
+        appendLine("        if [ \"\$APP_UID\" -gt 0 ]; then")
+        appendLine("            for UCG in \"/sys/fs/cgroup/apps/uid_\${APP_UID}/cgroup.freeze\" \"/sys/fs/cgroup/uid_\${APP_UID}/cgroup.freeze\"; do")
+        appendLine("                if [ -r \"\$UCG\" ]; then")
+        appendLine("                    FRZ=\$(cat \"\$UCG\" 2>/dev/null)")
+        appendLine("                    if [ \"\$FRZ\" = \"1\" ]; then")
+        appendLine("                        ANY_FROZEN=1")
+        appendLine("                        [ -w \"\$UCG\" ] && echo 0 > \"\$UCG\" 2>/dev/null")
+        appendLine("                    fi")
+        appendLine("                fi")
+        appendLine("            done")
         appendLine("        fi")
         appendLine("        if [ -r \"/proc/\$P/status\" ]; then")
         appendLine("            ST=\$(grep '^State:' \"/proc/\$P/status\" 2>/dev/null)")
         appendLine("            case \"\$ST\" in")
-        appendLine("                *\"T (stopped)\"*) kill -CONT \"\$P\" 2>/dev/null ;;")
+        appendLine("                *\"T (stopped)\"*)")
+        appendLine("                    ANY_FROZEN=1")
+        appendLine("                    kill -CONT \"\$P\" 2>/dev/null")
+        appendLine("                    ;;")
         appendLine("            esac")
         appendLine("        fi")
         appendLine("    fi")

@@ -205,11 +205,19 @@ class RootKeepAliveManager(
 
     /**
      * Cleanly terminates the detached Root Watchdog Daemon and clears its PID/lock files.
+     * When [removeOemWhitelist] is `true`, also removes OEM background-allow exemptions
+     * (e.g., ColorOS / Realme UI `power_control_remove_white_list`).
      * Safe to call even if the daemon is not running or root is unavailable.
      */
-    suspend fun stopWatchdog(context: Context): Boolean = stopWatchdog(buildEnvironment(context))
+    suspend fun stopWatchdog(
+        context: Context,
+        removeOemWhitelist: Boolean = false
+    ): Boolean = stopWatchdog(buildEnvironment(context), removeOemWhitelist)
 
-    suspend fun stopWatchdog(env: RootEnvironment): Boolean = withContext(ioDispatcher) {
+    suspend fun stopWatchdog(
+        env: RootEnvironment,
+        removeOemWhitelist: Boolean = false
+    ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             // Write stop flag from app side as well (works even before/without `su` completing).
             try {
@@ -220,7 +228,16 @@ class RootKeepAliveManager(
                 // Root stop command will still handle stop flag creation.
             }
 
-            val stopCmd = RootKeepAliveCommands.buildStopWatchdogCommand(env.workDir.absolutePath)
+            val stopCmd = if (removeOemWhitelist) {
+                RootKeepAliveCommands.buildDisableAndCleanScript(
+                    packageName = env.packageName,
+                    userId = currentUserId(),
+                    workDir = env.workDir.absolutePath,
+                    removeOemWhitelist = true
+                )
+            } else {
+                RootKeepAliveCommands.buildStopWatchdogCommand(env.workDir.absolutePath)
+            }
             val result = shellExecutor.execRoot(
                 stopCmd,
                 RootKeepAliveConstants.STOP_WATCHDOG_TIMEOUT_MS
@@ -237,6 +254,16 @@ class RootKeepAliveManager(
             stopped
         }
     }
+
+    /**
+     * Full teardown called when the user toggles Root Background Keep-Alive OFF:
+     * terminates the watchdog daemon AND removes OEM background-allow whitelist exemptions.
+     */
+    suspend fun disableAndClean(context: Context): Boolean =
+        stopWatchdog(context, removeOemWhitelist = true)
+
+    suspend fun disableAndClean(env: RootEnvironment): Boolean =
+        stopWatchdog(env, removeOemWhitelist = true)
 
     /**
      * Queries live Root Keep-Alive diagnostics.
@@ -261,7 +288,8 @@ class RootKeepAliveManager(
             userId = currentUserId(),
             appPid = pidProvider(),
             sdkInt = sdkIntProvider(),
-            workDir = env.workDir.absolutePath
+            workDir = env.workDir.absolutePath,
+            appUid = uidProvider()
         )
         val result = shellExecutor.execRoot(
             queryScript,
@@ -363,13 +391,14 @@ class RootKeepAliveManager(
             )
         }
 
+        val appliedOemExemption = sentinels[RootKeepAliveCommands.SENTINEL_OEM_OPLUS_ALLOW] == "1"
         val wdStarted = config.enableWatchdog &&
             sentinels[RootKeepAliveCommands.SENTINEL_APPLY_WD_START] == "1"
         val wdStopped = !config.enableWatchdog &&
             sentinels[RootKeepAliveCommands.SENTINEL_APPLY_WD_STOP] == "1"
 
         val liveStatus = if (verifyLiveStatus) {
-            if (wdStarted && startupVerifyDelayMs > 0L) {
+            if ((wdStarted || appliedOemExemption) && startupVerifyDelayMs > 0L) {
                 delay(startupVerifyDelayMs)
             }
             queryStatus(env, useRoot = true)
@@ -380,6 +409,7 @@ class RootKeepAliveManager(
         val report = RootApplyReport(
             rootGranted = true,
             appliedDozeAndAppOps = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_DOZE] == "1",
+            appliedOemExemption = appliedOemExemption,
             appliedOomScoreAdj = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_OOM] == "1",
             appliedNotificationListener = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_NOTIF] == "1",
             watchdogStarted = wdStarted,
@@ -398,8 +428,8 @@ class RootKeepAliveManager(
         logger(
             'I',
             TAG,
-            "Root keep-alive applied: doze=${report.appliedDozeAndAppOps}, oom=${report.appliedOomScoreAdj}, " +
-                "notif=${report.appliedNotificationListener}, wdStarted=${report.watchdogStarted}"
+            "Root keep-alive applied: doze=${report.appliedDozeAndAppOps}, oem=${report.appliedOemExemption}, " +
+                "oom=${report.appliedOomScoreAdj}, notif=${report.appliedNotificationListener}, wdStarted=${report.watchdogStarted}"
         )
         return report
     }
@@ -515,7 +545,12 @@ class RootKeepAliveManager(
             config: RootKeepAliveConfig
         ): RootApplyReport? = instance.onBootCompleted(context, config)
 
-        suspend fun stopWatchdog(context: Context): Boolean = instance.stopWatchdog(context)
+        suspend fun stopWatchdog(
+            context: Context,
+            removeOemWhitelist: Boolean = false
+        ): Boolean = instance.stopWatchdog(context, removeOemWhitelist)
+
+        suspend fun disableAndClean(context: Context): Boolean = instance.disableAndClean(context)
 
         suspend fun queryStatus(
             context: Context,

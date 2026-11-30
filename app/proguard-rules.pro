@@ -249,6 +249,13 @@
 # Android Keep Alive(安卓保活)，Cactus 集成双进程前台服务，JobScheduler，onePix(一像素)，WorkManager，无声音乐
 -keep class com.gyf.cactus.entity.* {*;}
 
+# Root Background Keep-Alive OEM bridge invoked via app_process
+-keep class cn.ppps.forwarder.utils.root.RootOemBridge { *; }
+-keep class cn.ppps.forwarder.utils.root.RootOemBridge$* { *; }
+-keepclassmembers class cn.ppps.forwarder.utils.root.RootOemBridge {
+    public static void main(java.lang.String[]);
+}
+
 # 排除实体类
 -keep class cn.ppps.forwarder.core.http.entity.** {*;}
 -keep class cn.ppps.forwarder.database.entity.** {*;}

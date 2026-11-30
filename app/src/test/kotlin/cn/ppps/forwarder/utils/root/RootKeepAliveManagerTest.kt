@@ -129,6 +129,7 @@ class RootKeepAliveManagerTest {
                     0,
                     """
                     SMSF_UID=0
+                    SMSF_OEM_OPLUS_ALLOW=1
                     SMSF_APPLY_DOZE=1
                     SMSF_APPLY_NOTIF=1
                     SMSF_APPLY_OOM=1
@@ -149,6 +150,7 @@ class RootKeepAliveManagerTest {
                     SMSF_FROZEN=0
                     SMSF_DOZE=1
                     SMSF_APPOPS=Uid mode: RUN_ANY_IN_BACKGROUND: allow
+                    SMSF_OEM_OPLUS_BG=1
                     """.trimIndent(),
                     ""
                 )
@@ -166,6 +168,7 @@ class RootKeepAliveManagerTest {
         assertTrue(report.isSuccess)
         assertTrue(report.rootGranted)
         assertTrue(report.appliedDozeAndAppOps)
+        assertTrue(report.appliedOemExemption)
         assertTrue(report.appliedOomScoreAdj)
         assertTrue(report.appliedNotificationListener)
         assertTrue(report.watchdogStarted)
@@ -177,6 +180,7 @@ class RootKeepAliveManagerTest {
         assertEquals(-900, report.status.oomScoreAdj)
         assertEquals(true, report.status.dozeWhitelisted)
         assertEquals(FreezeState.UNFROZEN, report.status.freezeState)
+        assertEquals(true, report.status.oemWhitelistActive)
 
         // Verify watchdog script was atomically written with configured interval & oom_score_adj
         val scriptFile = File(env.workDir, RootKeepAliveConstants.WATCHDOG_SCRIPT_NAME)
@@ -185,6 +189,9 @@ class RootKeepAliveManagerTest {
         assertTrue(scriptText.contains("INTERVAL=45"))
         assertTrue(scriptText.contains("OOM_ADJ=-950"))
         assertEquals(2, shell.executedScripts.size) // 1 batched apply + 1 live status query
+        assertTrue(shell.executedScripts[0].contains("'oplus-allow' 'cn.ppps.forwarder' 0"))
+        assertTrue(shell.executedScripts[1].contains("APP_UID=10234"))
+        assertTrue(shell.executedScripts[1].contains("'oplus-status' 'cn.ppps.forwarder' 0"))
     }
 
     @Test
@@ -280,6 +287,26 @@ class RootKeepAliveManagerTest {
         assertTrue(File(env.workDir, RootKeepAliveConstants.WATCHDOG_STOP_FILE).exists())
         assertEquals(1, shell.executedScripts.size)
         assertTrue(shell.executedScripts.single().contains("kill -TERM"))
+        assertFalse(shell.executedScripts.single().contains("oplus-remove"))
+        assertEquals(RootKeepAliveConstants.STOP_WATCHDOG_TIMEOUT_MS, shell.timeoutsUsed.single())
+    }
+
+    @Test
+    fun disableAndClean_stopsWatchdogAndRemovesOemWhitelist() = runBlocking {
+        val shell = FakeShellExecutor { _, _ ->
+            ShellResult(0, "SMSF_APPLY_WD_STOP=1\nSMSF_OEM_OPLUS_REMOVE=1\n", "")
+        }
+        val manager = createManager(shell, uid = 10303)
+        val env = createEnv()
+        env.workDir.mkdirs()
+
+        val stopped = manager.disableAndClean(env)
+        assertTrue(stopped)
+        assertTrue(File(env.workDir, RootKeepAliveConstants.WATCHDOG_STOP_FILE).exists())
+        assertEquals(1, shell.executedScripts.size)
+        val script = shell.executedScripts.single()
+        assertTrue(script.contains("kill -TERM"))
+        assertTrue(script.contains("'oplus-remove' 'cn.ppps.forwarder' 0"))
         assertEquals(RootKeepAliveConstants.STOP_WATCHDOG_TIMEOUT_MS, shell.timeoutsUsed.single())
     }
 

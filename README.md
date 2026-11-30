@@ -15,11 +15,11 @@
 > - **系统与 16 KB 页面兼容（Android 5.1 – Android 16）**：
 >   - `minSdk` 调整为 **22（Android 5.1+）**，`targetSdk = 33`，并排除仅用于 API < 22 的 4 KB 对齐 `conscrypt-android` JNI 库
 >   - 打包产物为 **100% 纯 Java/Kotlin 单一通用 APK（零 `.so` 原生库）**，原生兼容 Android 15/16 16 KB 页面大小设备（并保留上游 Android 16/17 长短信分段修复）
-> - **新增：Root 后台保活（Root Background Keep-Alive，适配 Android 8–16 / Magisk / KernelSU / APatch / SuperSU）**：
->   - **省电与后台白名单**：自动豁免 Doze 电池优化、设置 AppOps（`RUN_IN_BACKGROUND` / `RUN_ANY_IN_BACKGROUND` / `WAKE_LOCK` / `START_FOREGROUND`，Android 13–16 附加 `ACCESS_RESTRICTED_SETTINGS`，Android 15–16 附加 `RECEIVE_SENSITIVE_NOTIFICATIONS`）、调整 Standby Bucket 并豁免应用休眠
->   - **进程防杀与解冻**：设置 `oom_score_adj`（默认 `-900`）保护主进程与 `:bg` 进程，并执行 cgroup v1/v2 解冻与 `SIGCONT` 恢复
->   - **独立 Root 看门狗守护进程**：通过 `su` 启动脱离应用进程的 POSIX shell 守护循环（原子锁 + PID 文件 + 停止标志，防重复实例），定时巡检并恢复 `oom_score_adj`，若服务被杀则以 `-a START` 拉起 `ForegroundService` 并重新授予 `NotificationService` 监听权限；支持 Direct Boot 设备加密存储
->   - **设置页控制与实时诊断**：在 `通用设置 -> 保活设置` 提供总开关、分项子开关、巡检间隔（10–300 秒）、实时状态诊断（Root 授权 / 看门狗 PID / `oom_score_adj` / Doze / AppOps / 冻结状态）以及「立即应用 / 刷新状态」操作
+> - **新增：Root 后台保活（Root Background Keep-Alive，适配 Android 8–16 / Magisk / KernelSU / APatch / SuperSU，已在 Realme UI 7.0 / ColorOS 16.1 / Android 16 真机验证）**：
+>   - **省电、AppOps 与厂商后台白名单**：自动豁免 Doze 电池优化、设置 AppOps（`RUN_IN_BACKGROUND` / `RUN_ANY_IN_BACKGROUND` / `WAKE_LOCK` / `START_FOREGROUND`，Android 13–16 附加 `ACCESS_RESTRICTED_SETTINGS`，Android 15–16 附加 `RECEIVE_SENSITIVE_NOTIFICATIONS`）、调整 Standby Bucket 并豁免应用休眠；在 ColorOS / Realme UI / OxygenOS 上自动通过 `RootOemBridge` 注册官方 PowerManager 与 Startup 后台白名单，防止熄屏后被 HANS / OFreezer 冻结（关闭总开关时通过 `disableAndClean` 自动撤销白名单）
+>   - **进程防杀与 cgroup v2 祖先解冻**：设置 `oom_score_adj`（默认 `-900`）保护主进程与 `:bg` 进程，检测 `cgroup.events` 并沿 cgroup v2 祖先链（如 `/sys/fs/cgroup/apps/uid_<uid>/cgroup.freeze`）自上而下解冻与 `SIGCONT` 恢复
+>   - **独立 Root 看门狗守护进程**：通过 `su` 启动脱离应用进程的 POSIX shell 守护循环（原子锁 + PID 文件 + 停止标志，防重复实例），定时巡检并恢复 `oom_score_adj` 与解冻状态，即使遭遇 `am force-stop` 也能携带 `-f 0x00000020`（`FLAG_INCLUDE_STOPPED_PACKAGES`）以 `-a START` 自动拉起 `ForegroundService` 并重新授予 `NotificationService` 监听权限；支持 Direct Boot 设备加密存储
+>   - **设置页控制与实时诊断**：在 `通用设置 -> 保活设置` 提供总开关、分项子开关、巡检间隔（10–300 秒）、实时状态诊断（Root 授权 / 看门狗 PID / `oom_score_adj` / Doze / 冻结状态 / 厂商后台白名单）以及「立即应用 / 刷新状态」操作
 
 ---
 

@@ -907,7 +907,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         rootActionJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 withContext(NonCancellable) {
-                    RootKeepAliveManager.stopWatchdog(appContext)
+                    RootKeepAliveManager.disableAndClean(appContext)
                 }
                 if (binding != null && isAdded) {
                     XToastUtils.info(R.string.root_watchdog_stopped_toast)
@@ -915,7 +915,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                Log.w(TAG, "disableRootKeepAlive stopWatchdog failed: ${t.message}")
+                Log.w(TAG, "disableRootKeepAlive disableAndClean failed: ${t.message}")
             }
         }
     }
@@ -972,6 +972,9 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         b.tvRootStatusWatchdog.text = String.format(getString(R.string.root_status_watchdog), checking)
         b.tvRootStatusOom.text = String.format(getString(R.string.root_status_oom), checking)
         b.tvRootStatusDoze.text = String.format(getString(R.string.root_status_doze), checking)
+        if (b.tvRootStatusOem.visibility == View.VISIBLE) {
+            b.tvRootStatusOem.text = String.format(getString(R.string.root_status_oem), checking)
+        }
     }
 
     private fun renderRootKeepAliveStatus(status: RootKeepAliveStatus) {
@@ -1016,6 +1019,26 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             getString(R.string.root_status_doze),
             "$dozeText / $freezeText"
         )
+
+        when (status.oemWhitelistActive) {
+            null -> {
+                b.tvRootStatusOem.visibility = View.GONE
+            }
+            true -> {
+                b.tvRootStatusOem.visibility = View.VISIBLE
+                b.tvRootStatusOem.text = String.format(
+                    getString(R.string.root_status_oem),
+                    getString(R.string.root_status_oem_whitelisted)
+                )
+            }
+            false -> {
+                b.tvRootStatusOem.visibility = View.VISIBLE
+                b.tvRootStatusOem.text = String.format(
+                    getString(R.string.root_status_oem),
+                    getString(R.string.root_status_oem_restricted)
+                )
+            }
+        }
     }
 
     //接口请求失败重试时间间隔
