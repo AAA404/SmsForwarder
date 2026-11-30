@@ -3,6 +3,7 @@ package cn.ppps.forwarder.utils.root
 import android.os.Bundle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -11,6 +12,7 @@ import java.io.PrintStream
 class RootOemBridgeTest {
 
     private val pkg = "cn.ppps.forwarder"
+    private val workDir = "/data/user_de/0/cn.ppps.forwarder/files/root_keepalive"
 
     private data class RecordedCall(
         val authority: String,
@@ -35,22 +37,99 @@ class RootOemBridgeTest {
         }
     }
 
-    private class FakeFileReader(
-        private val dirs: Set<String> = emptySet(),
-        private val files: Map<String, String> = emptyMap()
-    ) : OemFileReader {
-        override fun isDirectory(path: String): Boolean = path in dirs
-        override fun readTextIfExists(path: String): String? = files[path]
+    private class FakeFileSystem(
+        dirs: Set<String> = emptySet(),
+        files: Map<String, String> = emptyMap()
+    ) : OemFileReader, OemFileWriter {
+        val dirSet = dirs.toMutableSet()
+        val fileMap = files.toMutableMap()
+        val writes = mutableListOf<Pair<String, String>>()
+        val deletes = mutableListOf<String>()
+
+        override fun isDirectory(path: String): Boolean = path in dirSet
+        override fun readTextIfExists(path: String): String? = fileMap[path]
+
+        override fun writeTextInPlace(path: String, content: String): Boolean {
+            fileMap[path] = content
+            writes += path to content
+            return true
+        }
+
+        override fun deleteIfExists(path: String): Boolean {
+            fileMap.remove(path)
+            deletes += path
+            return true
+        }
+    }
+
+    private class FakeOplusCommonConfig(
+        var hansKeepAliveSupported: Boolean = true,
+        var liveHansKeepAliveQuery: Boolean? = null,
+        var liveBgProtectList: List<String>? = null
+    ) : OplusCommonConfigBridge {
+        val hansKeepAliveCalls = mutableListOf<Pair<String, Boolean>>()
+        val bgProtectListPuts = mutableListOf<List<String>>()
+
+        override fun setHansKeepAlive(packageName: String, keepAlive: Boolean): Boolean {
+            hansKeepAliveCalls += packageName to keepAlive
+            return hansKeepAliveSupported
+        }
+
+        override fun queryHansKeepAlive(packageName: String): Boolean? = liveHansKeepAliveQuery
+
+        override fun putBackgroundProtectList(allowList: List<String>): Boolean {
+            bgProtectListPuts += allowList
+            if (hansKeepAliveSupported) {
+                liveBgProtectList = allowList
+            }
+            return hansKeepAliveSupported
+        }
+
+        override fun getBackgroundProtectList(): List<String>? = liveBgProtectList
+    }
+
+    private class FakeDeviceIdle(
+        var whitelisted: Boolean? = false
+    ) : DeviceIdleBridge {
+        val actions = mutableListOf<String>()
+
+        override fun isPowerSaveWhitelistApp(packageName: String): Boolean? = whitelisted
+
+        override fun removePowerSaveWhitelistApp(packageName: String): Boolean {
+            actions += "remove:$packageName"
+            whitelisted = false
+            return true
+        }
+
+        override fun addPowerSaveWhitelistApp(packageName: String): Boolean {
+            actions += "add:$packageName"
+            whitelisted = true
+            return true
+        }
     }
 
     private fun runAndCapture(
         args: Array<String>,
         caller: ExternalProviderCaller,
-        fileReader: OemFileReader = FakeFileReader()
+        fs: FakeFileSystem = FakeFileSystem(),
+        commonConfig: OplusCommonConfigBridge = FakeOplusCommonConfig(hansKeepAliveSupported = false),
+        deviceIdle: DeviceIdleBridge = FakeDeviceIdle(whitelisted = null),
+        bootId: String? = "boot-uuid-1",
+        sleeps: MutableList<Long> = mutableListOf()
     ): Pair<Int, String> {
         val baos = ByteArrayOutputStream()
         val ps = PrintStream(baos, true, Charsets.UTF_8.name())
-        val code = RootOemBridge.runCommand(args, caller, fileReader, ps)
+        val code = RootOemBridge.runCommand(
+            args = args,
+            caller = caller,
+            fileReader = fs,
+            out = ps,
+            fileWriter = fs,
+            commonConfig = commonConfig,
+            deviceIdle = deviceIdle,
+            bootIdProvider = { bootId },
+            sleeper = { sleeps += it }
+        )
         return code to baos.toString(Charsets.UTF_8.name())
     }
 
@@ -70,6 +149,34 @@ class RootOemBridgeTest {
         assertFalse(RootOemBridge.containsPackageToken("<p att=\"cn.ppps.forwarder.debug\" />", "cn.ppps.forwarder"))
         assertFalse(RootOemBridge.containsPackageToken("<p att=\"my.cn.ppps.forwarder\" />", "cn.ppps.forwarder"))
         assertFalse(RootOemBridge.containsPackageToken("", "cn.ppps.forwarder"))
+    }
+
+    @Test
+    fun parseAndSerializeAllowProhibitXml_preservesAllSectionsAndMatchesBatteryApkSchema() {
+        val input = """
+            <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+            <gs>
+                <filter-name>allow_prohibit</filter-name>
+                <allow>com.tencent.mm</allow>
+                <allow>cn.ppps.forwarder</allow>
+                <allow>com.tencent.mm</allow>
+                <prohibit>com.bad.app</prohibit>
+                <intelligent>com.auto.app</intelligent>
+            </gs>
+        """.trimIndent()
+
+        val parsed = RootOemBridge.parseAllowProhibitXml(input)
+        assertEquals(listOf("com.tencent.mm", "cn.ppps.forwarder"), parsed.allow)
+        assertEquals(listOf("com.bad.app"), parsed.prohibit)
+        assertEquals(listOf("com.auto.app"), parsed.intelligent)
+
+        val serialized = RootOemBridge.serializeAllowProhibitXml(parsed)
+        assertTrue(serialized.contains("<filter-name>allow_prohibit</filter-name>"))
+        assertTrue(serialized.contains("<allow>com.tencent.mm</allow>"))
+        assertTrue(serialized.contains("<allow>cn.ppps.forwarder</allow>"))
+        assertTrue(serialized.contains("<prohibit>com.bad.app</prohibit>"))
+        assertTrue(serialized.contains("<intelligent>com.auto.app</intelligent>"))
+        assertEquals(parsed, RootOemBridge.parseAllowProhibitXml(serialized))
     }
 
     @Test
@@ -125,22 +232,114 @@ class RootOemBridgeTest {
     }
 
     @Test
-    fun runCommand_oplusAllowCallsBatteryAndStartupProviders() {
-        val caller = FakeProviderCaller()
+    fun runCommand_oplusKeepAliveRegistersHansKeepAliveAndRecordsBootMarker() {
+        val fs = FakeFileSystem(dirs = setOf(workDir))
+        val config = FakeOplusCommonConfig(hansKeepAliveSupported = true)
+
         val (code, out) = runAndCapture(
-            arrayOf(RootOemBridge.CMD_OPLUS_ALLOW, pkg, "0"),
-            caller
+            args = arrayOf(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, "0", workDir),
+            caller = FakeProviderCaller(),
+            fs = fs,
+            commonConfig = config,
+            bootId = "boot-abc-123"
         )
         assertEquals(0, code)
+        assertTrue(out.contains("SMSF_OEM_HANS_KA=1"))
+        assertEquals(listOf(pkg to true), config.hansKeepAliveCalls)
+        assertEquals("boot-abc-123\n", fs.fileMap["$workDir/${RootKeepAliveConstants.OEM_HANS_KA_BOOT_FILE}"])
+
+        // Non-OPlus device (OplusCommonConfig unavailable) -> exit 1, SMSF_OEM_HANS_KA=0
+        val unsupported = FakeOplusCommonConfig(hansKeepAliveSupported = false)
+        val (failCode, failOut) = runAndCapture(
+            args = arrayOf(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, "0", workDir),
+            caller = FakeProviderCaller(),
+            fs = FakeFileSystem(),
+            commonConfig = unsupported
+        )
+        assertEquals(1, failCode)
+        assertTrue(failOut.contains("SMSF_OEM_HANS_KA=0"))
+    }
+
+    @Test
+    fun runCommand_oplusAllowFullColorOsParityPurgesInvalidDozeRetriesColdBindAndSyncsAllowXml() {
+        val bpmPath = "/data/oplus/os/bpm/bpm.xml"
+        val allowXmlPath = "/data/oplus/os/battery/allow_prohibit_app.xml"
+        val fs = FakeFileSystem(
+            dirs = setOf("/data/oplus/os/battery", "/data/oplus/os/bpm", workDir),
+            files = mapOf(
+                bpmPath to "<gs><p att=\"com.tencent.mm\"/></gs>",
+                allowXmlPath to """
+                    <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+                    <gs>
+                        <filter-name>allow_prohibit</filter-name>
+                        <allow>com.tencent.mm</allow>
+                        <prohibit>$pkg</prohibit>
+                        <intelligent>com.other.app</intelligent>
+                    </gs>
+                """.trimIndent(),
+                RootOemBridge.INVALID_DOZE_WHITELIST_FILE to "<gs><wl>$pkg</wl></gs>"
+            )
+        )
+        val config = FakeOplusCommonConfig(hansKeepAliveSupported = true)
+        val deviceIdle = FakeDeviceIdle(whitelisted = true)
+        val sleeps = mutableListOf<Long>()
+        var addPowerCalls = 0
+        val caller = FakeProviderCaller { authority, method, _ ->
+            if (authority == RootOemBridge.AUTHORITY_OPLUS_POWER && method == RootOemBridge.METHOD_POWER_ADD_WHITELIST) {
+                addPowerCalls++
+                // Simulate 1st call missing cold RemoteGuardElfService bind, 2nd call updating bpm.xml
+                if (addPowerCalls == 2) {
+                    fs.fileMap[bpmPath] = "<gs><p att=\"com.tencent.mm\"/><p att=\"$pkg\"/></gs>"
+                }
+            }
+            Bundle()
+        }
+
+        val (code, out) = runAndCapture(
+            args = arrayOf(RootOemBridge.CMD_OPLUS_ALLOW, pkg, "0", workDir),
+            caller = caller,
+            fs = fs,
+            commonConfig = config,
+            deviceIdle = deviceIdle,
+            bootId = "boot-xyz",
+            sleeps = sleeps
+        )
+
+        assertEquals(0, code)
+        assertTrue(out.contains("SMSF_OEM_HANS_KA=1"))
         assertTrue(out.contains("SMSF_OEM_OPLUS_ALLOW=1"))
         assertTrue(out.contains("SMSF_OEM_OPLUS_STARTUP=1"))
-        assertEquals(
-            listOf(
-                RecordedCall(RootOemBridge.AUTHORITY_OPLUS_POWER, RootOemBridge.METHOD_POWER_ADD_WHITELIST, 0),
-                RecordedCall(RootOemBridge.AUTHORITY_OPLUS_STARTUP, RootOemBridge.METHOD_STARTUP_SET, 0),
+
+        // 1. HANS keep-alive registered & boot marker recorded
+        assertEquals(listOf(pkg to true), config.hansKeepAliveCalls)
+        assertEquals("boot-xyz\n", fs.fileMap["$workDir/${RootKeepAliveConstants.OEM_HANS_KA_BOOT_FILE}"])
+
+        // 2. Stale Doze entry purged before power_control_add_white_list and re-added as safety net
+        assertEquals(listOf("remove:$pkg", "add:$pkg"), deviceIdle.actions)
+
+        // 3. Cold-bind retry fired once after 500ms wait because bpm.xml lacked pkg
+        assertEquals(2, addPowerCalls)
+        assertEquals(listOf(RootOemBridge.BPM_VERIFY_WAIT_MS, RootOemBridge.BPM_RETRY_WAIT_MS), sleeps)
+
+        // 4. allow_prohibit_app.xml updated in-place preserving existing entries and moving pkg out of prohibit
+        val updatedAllowLists = RootOemBridge.parseAllowProhibitXml(fs.fileMap[allowXmlPath]!!)
+        assertEquals(listOf("com.tencent.mm", pkg), updatedAllowLists.allow)
+        assertTrue(updatedAllowLists.prohibit.isEmpty())
+        assertEquals(listOf("com.other.app"), updatedAllowLists.intelligent)
+
+        // 5. OplusCommonConfig("background_protect_list") published with merged allow list
+        assertEquals(listOf(listOf("com.tencent.mm", pkg)), config.bgProtectListPuts)
+
+        // 6. StartupProvider also invoked
+        assertTrue(
+            caller.calls.contains(
+                RecordedCall(RootOemBridge.AUTHORITY_OPLUS_STARTUP, RootOemBridge.METHOD_STARTUP_SET, 0)
+            )
+        )
+        assertTrue(
+            caller.calls.contains(
                 RecordedCall(RootOemBridge.AUTHORITY_OPLUS_STARTUP, RootOemBridge.METHOD_STARTUP_SET_ASSOCIATE, 0)
-            ),
-            caller.calls
+            )
         )
     }
 
@@ -153,8 +352,8 @@ class RootOemBridgeTest {
             Bundle()
         }
         val (code, out) = runAndCapture(
-            arrayOf(RootOemBridge.CMD_OPLUS_ALLOW, pkg, "0"),
-            caller
+            args = arrayOf(RootOemBridge.CMD_OPLUS_ALLOW, pkg, "0"),
+            caller = caller
         )
         assertEquals(0, code)
         assertTrue(out.contains("SMSF_OEM_OPLUS_ALLOW=1"))
@@ -162,59 +361,97 @@ class RootOemBridgeTest {
     }
 
     @Test
-    fun runCommand_oplusRemoveCallsPowerControlRemoveWhiteList() {
+    fun runCommand_oplusRemoveReversesHansKeepAlivePowerWhitelistAndAllowXml() {
+        val allowXmlPath = "/data/oplus/os/battery/allow_prohibit_app.xml"
+        val markerPath = "$workDir/${RootKeepAliveConstants.OEM_HANS_KA_BOOT_FILE}"
+        val fs = FakeFileSystem(
+            dirs = setOf("/data/oplus/os/battery", workDir),
+            files = mapOf(
+                allowXmlPath to "<gs><filter-name>allow_prohibit</filter-name><allow>com.tencent.mm</allow><allow>$pkg</allow></gs>",
+                markerPath to "boot-xyz\n"
+            )
+        )
+        val config = FakeOplusCommonConfig(hansKeepAliveSupported = true)
         val caller = FakeProviderCaller()
+
         val (code, out) = runAndCapture(
-            arrayOf(RootOemBridge.CMD_OPLUS_REMOVE, pkg, "10"),
-            caller
+            args = arrayOf(RootOemBridge.CMD_OPLUS_REMOVE, pkg, "10", workDir),
+            caller = caller,
+            fs = fs,
+            commonConfig = config
         )
         assertEquals(0, code)
+        assertTrue(out.contains("SMSF_OEM_HANS_KA=0"))
         assertTrue(out.contains("SMSF_OEM_OPLUS_REMOVE=1"))
-        assertEquals(
-            listOf(
+        assertEquals(listOf(pkg to false), config.hansKeepAliveCalls)
+        assertNull(fs.fileMap[markerPath])
+        assertTrue(
+            caller.calls.contains(
                 RecordedCall(RootOemBridge.AUTHORITY_OPLUS_POWER, RootOemBridge.METHOD_POWER_REMOVE_WHITELIST, 10)
-            ),
-            caller.calls
+            )
         )
+        val updated = RootOemBridge.parseAllowProhibitXml(fs.fileMap[allowXmlPath]!!)
+        assertEquals(listOf("com.tencent.mm"), updated.allow)
+        assertEquals(listOf(listOf("com.tencent.mm")), config.bgProtectListPuts)
     }
 
     @Test
-    fun runCommand_oplusStatusEmitsBgStateOnOplusAndSilentOnNonOplus() {
-        // 1. OPlus ROM with package present in Athena bpm.xml -> SMSF_OEM_OPLUS_BG=1
-        val oplusAllowed = FakeFileReader(
-            dirs = setOf("/data/oplus/os/bpm"),
-            files = mapOf("/data/oplus/os/bpm/bpm.xml" to "<gs><p att=\"$pkg\"/></gs>")
+    fun runCommand_oplusStatusReportsTruthfulBgInvalidDozeAndBootScopedHansKeepAlive() {
+        val markerPath = "$workDir/${RootKeepAliveConstants.OEM_HANS_KA_BOOT_FILE}"
+
+        // 1. Healthy ColorOS state: bpm.xml + allow_prohibit_app.xml + matching boot_id + clean invalid Doze
+        val healthyFs = FakeFileSystem(
+            dirs = setOf("/data/oplus/os/bpm", "/data/oplus/os/battery", workDir),
+            files = mapOf(
+                "/data/oplus/os/bpm/bpm.xml" to "<gs><p att=\"$pkg\"/></gs>",
+                "/data/oplus/os/battery/allow_prohibit_app.xml" to "<gs><allow>$pkg</allow></gs>",
+                RootOemBridge.INVALID_DOZE_WHITELIST_FILE to "<gs><wl>com.other.app</wl></gs>",
+                markerPath to "boot-current\n"
+            )
         )
         val (c1, o1) = runAndCapture(
-            arrayOf(RootOemBridge.CMD_OPLUS_STATUS, pkg),
-            FakeProviderCaller(),
-            oplusAllowed
+            args = arrayOf(RootOemBridge.CMD_OPLUS_STATUS, pkg, "0", workDir),
+            caller = FakeProviderCaller(),
+            fs = healthyFs,
+            bootId = "boot-current"
         )
         assertEquals(0, c1)
         assertTrue(o1.contains("SMSF_OEM_OPLUS_BG=1"))
+        assertTrue(o1.contains("SMSF_OEM_INVALID_DOZE=0"))
+        assertTrue(o1.contains("SMSF_OEM_HANS_KA=1"))
 
-        // 2. OPlus ROM with package absent from bpm.xml -> SMSF_OEM_OPLUS_BG=0
-        val oplusDenied = FakeFileReader(
-            dirs = setOf("/data/oplus/os/bpm"),
-            files = mapOf("/data/oplus/os/bpm/bpm.xml" to "<gs><p att=\"com.tencent.mm\"/></gs>")
+        // 2. Stale boot marker (device rebooted) + trapped in doze_wl_invalid.xml + absent from bpm.xml
+        val degradedFs = FakeFileSystem(
+            dirs = setOf("/data/oplus/os/bpm", workDir),
+            files = mapOf(
+                "/data/oplus/os/bpm/bpm.xml" to "<gs><p att=\"com.tencent.mm\"/></gs>",
+                RootOemBridge.INVALID_DOZE_WHITELIST_FILE to "<gs><wl>$pkg</wl></gs>",
+                markerPath to "boot-old\n"
+            )
         )
         val (c2, o2) = runAndCapture(
-            arrayOf(RootOemBridge.CMD_OPLUS_STATUS, pkg),
-            FakeProviderCaller(),
-            oplusDenied
+            args = arrayOf(RootOemBridge.CMD_OPLUS_STATUS, pkg, "0", workDir),
+            caller = FakeProviderCaller(),
+            fs = degradedFs,
+            bootId = "boot-new"
         )
         assertEquals(0, c2)
         assertTrue(o2.contains("SMSF_OEM_OPLUS_BG=0"))
+        assertTrue(o2.contains("SMSF_OEM_INVALID_DOZE=1"))
+        assertTrue(o2.contains("SMSF_OEM_HANS_KA=0"))
 
-        // 3. Non-OPlus ROM (providers return null and no OPlus dirs) -> exit 1, emits nothing
+        // 3. Non-OPlus ROM (providers return null, no OPlus dirs/config) -> exit 1, emits nothing
         val nonOplusCaller = FakeProviderCaller { _, _, _ -> null }
         val (c3, o3) = runAndCapture(
-            arrayOf(RootOemBridge.CMD_OPLUS_STATUS, pkg),
-            nonOplusCaller,
-            FakeFileReader()
+            args = arrayOf(RootOemBridge.CMD_OPLUS_STATUS, pkg, "0", workDir),
+            caller = nonOplusCaller,
+            fs = FakeFileSystem(),
+            commonConfig = FakeOplusCommonConfig(hansKeepAliveSupported = false)
         )
         assertEquals(1, c3)
         assertFalse(o3.contains("SMSF_OEM_OPLUS_BG"))
+        assertFalse(o3.contains("SMSF_OEM_INVALID_DOZE"))
+        assertFalse(o3.contains("SMSF_OEM_HANS_KA"))
     }
 
     @Test
@@ -223,6 +460,7 @@ class RootOemBridgeTest {
         assertEquals(1, runAndCapture(emptyArray(), caller).first)
         assertEquals(1, runAndCapture(arrayOf("oplus-allow"), caller).first)
         assertEquals(1, runAndCapture(arrayOf("oplus-allow", "bad;rm -rf /"), caller).first)
+        assertEquals(1, runAndCapture(arrayOf("oplus-keepalive", pkg, "0", "/bad\npath"), caller).first)
         assertEquals(1, runAndCapture(arrayOf("unknown-cmd", pkg), caller).first)
         assertTrue(caller.calls.isEmpty())
     }

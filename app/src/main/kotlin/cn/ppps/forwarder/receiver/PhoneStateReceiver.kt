@@ -16,24 +16,26 @@ abstract class PhoneStateReceiver : BroadcastReceiver() {
         //总开关
         if (!SettingUtils.enablePhone) return
 
+        val extras = intent.extras ?: return
+
         //We listen to two intents.  The new outgoing call only tells us of an outgoing call.  We use it to get the number.
-        for (key in intent.extras!!.keySet()) {
-            val value = intent.extras!!.get(key)
+        for (key in extras.keySet()) {
+            val value = extras.get(key)
             Log.d(TAG, "EXTRA [$key] = $value")
         }
         if (intent.action == CallReceiver.ACTION_OUT) {
-            savedNumber = intent.extras!!.getString(CallReceiver.EXTRA_PHONE_NUMBER)
+            savedNumber = extras.getString(CallReceiver.EXTRA_PHONE_NUMBER)
             Log.d(TAG, "savedNumber：$savedNumber")
         } else {
-            val stateStr = intent.extras!!.getString(TelephonyManager.EXTRA_STATE)
-            val number = intent.extras!!.getString(TelephonyManager.EXTRA_INCOMING_NUMBER)
+            val stateStr = extras.getString(TelephonyManager.EXTRA_STATE)
+            val number = extras.getString(TelephonyManager.EXTRA_INCOMING_NUMBER)
             savedNumber = number
             Log.d(TAG, "stateStr：$stateStr，savedNumber：$savedNumber")
             var state = 0
 
             //遍历intent.extras的所有key，打印出内容
-            for (key in intent.extras!!.keySet()) {
-                Log.d(TAG, "key：$key，value：${intent.extras!!.get(key)}")
+            for (key in extras.keySet()) {
+                Log.d(TAG, "key：$key，value：${extras.get(key)}")
             }
 
             when (stateStr) {

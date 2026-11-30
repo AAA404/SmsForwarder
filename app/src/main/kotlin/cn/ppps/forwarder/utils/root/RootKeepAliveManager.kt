@@ -391,7 +391,9 @@ class RootKeepAliveManager(
             )
         }
 
-        val appliedOemExemption = sentinels[RootKeepAliveCommands.SENTINEL_OEM_OPLUS_ALLOW] == "1"
+        val appliedOemHansKeepAlive = sentinels[RootKeepAliveCommands.SENTINEL_OEM_HANS_KA] == "1"
+        val appliedOemExemption = sentinels[RootKeepAliveCommands.SENTINEL_OEM_OPLUS_ALLOW] == "1" ||
+            appliedOemHansKeepAlive
         val wdStarted = config.enableWatchdog &&
             sentinels[RootKeepAliveCommands.SENTINEL_APPLY_WD_START] == "1"
         val wdStopped = !config.enableWatchdog &&
@@ -410,6 +412,7 @@ class RootKeepAliveManager(
             rootGranted = true,
             appliedDozeAndAppOps = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_DOZE] == "1",
             appliedOemExemption = appliedOemExemption,
+            appliedOemHansKeepAlive = appliedOemHansKeepAlive,
             appliedOomScoreAdj = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_OOM] == "1",
             appliedNotificationListener = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_NOTIF] == "1",
             watchdogStarted = wdStarted,
@@ -429,7 +432,8 @@ class RootKeepAliveManager(
             'I',
             TAG,
             "Root keep-alive applied: doze=${report.appliedDozeAndAppOps}, oem=${report.appliedOemExemption}, " +
-                "oom=${report.appliedOomScoreAdj}, notif=${report.appliedNotificationListener}, wdStarted=${report.watchdogStarted}"
+                "hansKa=${report.appliedOemHansKeepAlive}, oom=${report.appliedOomScoreAdj}, " +
+                "notif=${report.appliedNotificationListener}, wdStarted=${report.watchdogStarted}"
         )
         return report
     }

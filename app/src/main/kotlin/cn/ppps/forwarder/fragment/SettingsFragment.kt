@@ -209,6 +209,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         super.onResume()
         //初始化APP下拉列表
         initAppSpinner()
+        updateRootExcludeRecentsHint()
         //若已开启 Root 后台保活，静默刷新实时保活状态
         if (SettingUtils.enableRootKeepAlive) {
             refreshRootKeepAliveStatus(useRoot = true, showLoading = false)
@@ -702,10 +703,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                 am.let {
                     val tasks = it.appTasks
                     if (!tasks.isNullOrEmpty()) {
-                        tasks[0].setExcludeFromRecents(true)
+                        tasks[0].setExcludeFromRecents(isChecked)
                     }
                 }
             }
+            updateRootExcludeRecentsHint()
         }
     }
 
@@ -772,6 +774,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         b.sbEnableRootKeepAlive.isChecked = isEnable
         isUpdatingRootSwitch = false
         b.layoutRootKeepAliveDetail.visibility = if (isEnable) View.VISIBLE else View.GONE
+        updateRootExcludeRecentsHint()
         if (isEnable) {
             renderRootKeepAliveChecking()
         }
@@ -780,6 +783,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             if (isUpdatingRootSwitch) return@setOnCheckedChangeListener
             if (isChecked) {
                 binding?.layoutRootKeepAliveDetail?.visibility = View.VISIBLE
+                updateRootExcludeRecentsHint()
                 applyRootKeepAliveNow(showToast = true, revertOnDenied = true)
             } else {
                 disableRootKeepAlive()
@@ -964,6 +968,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         b.btnRootRefreshStatus.alpha = alpha
     }
 
+    private fun updateRootExcludeRecentsHint() {
+        binding?.tvRootExcludeRecentsHint?.visibility =
+            if (SettingUtils.enableExcludeFromRecents) View.VISIBLE else View.GONE
+    }
+
     private fun renderRootKeepAliveChecking() {
         val b = binding ?: return
         if (!isAdded) return
@@ -1005,10 +1014,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         }
         b.tvRootStatusOom.text = String.format(getString(R.string.root_status_oom), oomText)
 
-        val dozeText = when (status.dozeWhitelisted) {
-            true -> getString(R.string.root_status_doze_whitelisted)
-            false -> getString(R.string.root_status_doze_restricted)
-            null -> getString(R.string.root_status_unknown)
+        val dozeText = when {
+            status.inInvalidDozeWhitelist == true -> getString(R.string.root_status_doze_invalid_trap)
+            status.dozeWhitelisted == true -> getString(R.string.root_status_doze_whitelisted)
+            status.dozeWhitelisted == false -> getString(R.string.root_status_doze_restricted)
+            else -> getString(R.string.root_status_unknown)
         }
         val freezeText = when (status.freezeState) {
             FreezeState.UNFROZEN -> getString(R.string.root_status_freeze_unfrozen)
@@ -1020,24 +1030,42 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             "$dozeText / $freezeText"
         )
 
-        when (status.oemWhitelistActive) {
-            null -> {
-                b.tvRootStatusOem.visibility = View.GONE
+        val hasOemTelemetry = status.oemWhitelistActive != null ||
+            status.oemHansKeepAliveActive != null ||
+            status.inInvalidDozeWhitelist != null
+        if (!hasOemTelemetry) {
+            b.tvRootStatusOem.visibility = View.GONE
+        } else {
+            val parts = mutableListOf<String>()
+            when (status.oemWhitelistActive) {
+                true -> parts.add(getString(R.string.root_status_oem_bg_allowed))
+                false -> parts.add(getString(R.string.root_status_oem_bg_restricted))
+                null -> Unit
             }
-            true -> {
-                b.tvRootStatusOem.visibility = View.VISIBLE
-                b.tvRootStatusOem.text = String.format(
-                    getString(R.string.root_status_oem),
-                    getString(R.string.root_status_oem_whitelisted)
-                )
+            when (status.oemHansKeepAliveActive) {
+                true -> parts.add(getString(R.string.root_status_oem_hans_active))
+                false -> parts.add(getString(R.string.root_status_oem_hans_inactive))
+                null -> Unit
             }
-            false -> {
-                b.tvRootStatusOem.visibility = View.VISIBLE
-                b.tvRootStatusOem.text = String.format(
-                    getString(R.string.root_status_oem),
-                    getString(R.string.root_status_oem_restricted)
-                )
+            if (status.inInvalidDozeWhitelist == true) {
+                parts.add(getString(R.string.root_status_oem_invalid_doze))
             }
+
+            val needsReapply = status.oemWhitelistActive == false ||
+                status.oemHansKeepAliveActive == false ||
+                status.inInvalidDozeWhitelist == true
+            val baseSummary = if (parts.isNotEmpty()) {
+                parts.joinToString(" / ")
+            } else {
+                getString(R.string.root_status_unknown)
+            }
+            val fullSummary = if (needsReapply) {
+                String.format(getString(R.string.root_status_oem_needs_fix), baseSummary)
+            } else {
+                baseSummary
+            }
+            b.tvRootStatusOem.visibility = View.VISIBLE
+            b.tvRootStatusOem.text = String.format(getString(R.string.root_status_oem), fullSummary)
         }
     }
 

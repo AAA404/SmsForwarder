@@ -10,6 +10,7 @@ object RootKeepAliveConstants {
     const val WATCHDOG_LOCK_DIR = "watchdog.lock"
     const val WATCHDOG_STOP_FILE = "watchdog.stop"
     const val WATCHDOG_HEARTBEAT_FILE = "watchdog.heartbeat"
+    const val OEM_HANS_KA_BOOT_FILE = "oem_hans_ka.boot"
 
     const val DEFAULT_FOREGROUND_SERVICE_CLASS = "cn.ppps.forwarder.service.ForegroundService"
     const val DEFAULT_NOTIFICATION_SERVICE_CLASS = "cn.ppps.forwarder.service.NotificationService"
@@ -25,8 +26,11 @@ object RootKeepAliveConstants {
     const val MIN_WATCHDOG_INTERVAL_SECONDS = 10
     const val MAX_WATCHDOG_INTERVAL_SECONDS = 300
 
-    /** Rate-limit cooldown (seconds) for watchdog OEM HANS exemption re-application when a freeze is detected. */
+    /** Rate-limit cooldown (seconds) for full OEM HANS exemption re-application when a freeze is detected. */
     const val WATCHDOG_OEM_REENSURE_COOLDOWN_SECONDS = 600
+
+    /** Watchdog tick cadence for lightweight in-memory ColorOS HANS keep-alive refresh (~10 min at 30s). */
+    const val WATCHDOG_OEM_KEEPALIVE_REFRESH_TICKS = 20
 
     /** Allows time for interactive Magisk / SuperSU grant prompt on first activation. */
     const val INTERACTIVE_ROOT_CHECK_TIMEOUT_MS = 15_000L
@@ -119,6 +123,19 @@ data class RootKeepAliveStatus(
      * root was not granted.
      */
     val oemWhitelistActive: Boolean? = null,
+    /**
+     * ColorOS / Realme UI / OxygenOS `OplusListManager` HANS keep-alive registration state
+     * (`hans_airview_keep_alive`). `true` when registered for the current boot, `false` when
+     * on an OPlus ROM but not registered, `null` on non-OPlus ROMs or when root is unavailable.
+     */
+    val oemHansKeepAliveActive: Boolean? = null,
+    /**
+     * ColorOS / Realme UI `OplusDeviceIdleHelper` invalid Doze whitelist trap state
+     * (`/data/system/doze_wl_invalid.xml`). `true` means ColorOS HANS treats the app's Doze
+     * whitelist entry as invalid in China mode; `false` means clean; `null` on non-OPlus ROMs
+     * or when root is unavailable.
+     */
+    val inInvalidDozeWhitelist: Boolean? = null,
     val checkedAtMs: Long = System.currentTimeMillis(),
     val detailMessage: String? = null
 ) {
@@ -133,6 +150,7 @@ data class RootApplyReport(
     val rootGranted: Boolean,
     val appliedDozeAndAppOps: Boolean = false,
     val appliedOemExemption: Boolean = false,
+    val appliedOemHansKeepAlive: Boolean = false,
     val appliedOomScoreAdj: Boolean = false,
     val appliedNotificationListener: Boolean = false,
     val watchdogStarted: Boolean = false,

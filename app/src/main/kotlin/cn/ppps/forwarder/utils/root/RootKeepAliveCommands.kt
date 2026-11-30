@@ -30,14 +30,20 @@ object RootKeepAliveCommands {
     const val SENTINEL_OEM_OPLUS_STARTUP = "SMSF_OEM_OPLUS_STARTUP"
     const val SENTINEL_OEM_OPLUS_ALLOW = "SMSF_OEM_OPLUS_ALLOW"
     const val SENTINEL_OEM_OPLUS_REMOVE = "SMSF_OEM_OPLUS_REMOVE"
+    const val SENTINEL_OEM_HANS_KA = "SMSF_OEM_HANS_KA"
+    const val SENTINEL_OEM_INVALID_DOZE = "SMSF_OEM_INVALID_DOZE"
     const val SENTINEL_APPLY_DOZE = "SMSF_APPLY_DOZE"
     const val SENTINEL_APPLY_NOTIF = "SMSF_APPLY_NOTIF"
     const val SENTINEL_APPLY_OOM = "SMSF_APPLY_OOM"
     const val SENTINEL_APPLY_WD_START = "SMSF_APPLY_WD_START"
     const val SENTINEL_APPLY_WD_STOP = "SMSF_APPLY_WD_STOP"
 
+    private const val OPLUS_DETECT_CONDITION =
+        "[ -d /data/oplus/os/battery ] || [ -d /data/oplus/os/bpm ] || [ -d /data/oppo/coloros/battery ] || [ -d /data/oppo/coloros/bpm ] || pm path com.oplus.battery >/dev/null 2>&1"
+
     private val ALLOWED_OEM_BRIDGE_COMMANDS = setOf(
         RootOemBridge.CMD_OPLUS_ALLOW,
+        RootOemBridge.CMD_OPLUS_KEEPALIVE,
         RootOemBridge.CMD_OPLUS_REMOVE,
         RootOemBridge.CMD_OPLUS_STATUS
     )
@@ -216,16 +222,18 @@ object RootKeepAliveCommands {
     fun buildOemBridgeCommand(
         command: String,
         packageName: String,
-        userId: Int
+        userId: Int,
+        workDir: String? = null
     ): String {
         require(command in ALLOWED_OEM_BRIDGE_COMMANDS) {
             "Unsupported OEM bridge command: $command"
         }
         val pkg = validatePackageName(packageName)
         val safeUserId = userId.coerceAtLeast(0)
+        val safeWorkDirArg = workDir?.let { " ${shellQuote(validateWorkDir(it))}" }.orEmpty()
         val bridgeClass = RootKeepAliveConstants.OEM_BRIDGE_CLASS
         return buildString {
-            appendLine("if [ -d /data/oplus/os/battery ] || [ -d /data/oplus/os/bpm ] || [ -d /data/oppo/coloros/battery ] || [ -d /data/oppo/coloros/bpm ] || pm path com.oplus.battery >/dev/null 2>&1; then")
+            appendLine("if $OPLUS_DETECT_CONDITION; then")
             appendLine("    APK_PATH=\"\"")
             appendLine("    for _P in \$(pm path ${shellQuote(pkg)} 2>/dev/null); do")
             appendLine("        _P=\${_P#package:}")
@@ -236,7 +244,7 @@ object RootKeepAliveCommands {
             appendLine("    done")
             appendLine("    APP_PROC=\$(command -v app_process 2>/dev/null || echo /system/bin/app_process)")
             appendLine("    if [ -n \"\$APK_PATH\" ] && [ -r \"\$APK_PATH\" ] && [ -x \"\$APP_PROC\" ]; then")
-            appendLine("        CLASSPATH=\"\$APK_PATH\" \"\$APP_PROC\" /system/bin $bridgeClass ${shellQuote(command)} ${shellQuote(pkg)} $safeUserId 2>/dev/null || true")
+            appendLine("        CLASSPATH=\"\$APK_PATH\" \"\$APP_PROC\" /system/bin $bridgeClass ${shellQuote(command)} ${shellQuote(pkg)} $safeUserId$safeWorkDirArg 2>/dev/null || true")
             appendLine("    fi")
             appendLine("fi")
         }
@@ -324,6 +332,7 @@ object RootKeepAliveCommands {
             appendLine("ENABLE_UNFREEZE=${if (spec.enableUnfreeze) 1 else 0}")
             appendLine("ENABLE_NOTIF_LISTENER=${if (spec.enableNotificationListenerGuard) 1 else 0}")
             appendLine("OEM_REENSURE_COOLDOWN=${RootKeepAliveConstants.WATCHDOG_OEM_REENSURE_COOLDOWN_SECONDS}")
+            appendLine("OEM_KA_REFRESH_TICKS=${RootKeepAliveConstants.WATCHDOG_OEM_KEEPALIVE_REFRESH_TICKS}")
             appendLine("LAST_OEM_ENSURE_EPOCH=0")
             appendLine("ANY_FROZEN=0")
             appendLine()
@@ -389,8 +398,17 @@ object RootKeepAliveCommands {
             appendLine("    fi")
             appendLine("}")
             appendLine()
+            appendLine("ensure_oplus_hans_keepalive() {")
+            val kaLines = buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, safeUserId, workDir)
+                .trimEnd()
+                .lines()
+            for (line in kaLines) {
+                appendLine("    $line")
+            }
+            appendLine("}")
+            appendLine()
             appendLine("ensure_oplus_oem_exemption() {")
-            val oemLines = buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, safeUserId)
+            val oemLines = buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, safeUserId, workDir)
                 .trimEnd()
                 .lines()
             for (line in oemLines) {
@@ -442,7 +460,10 @@ object RootKeepAliveCommands {
             appendLine("        protect_pid \"\$P\"")
             appendLine("    done")
             appendLine()
+            appendLine("    KA_REFRESHED=0")
             appendLine("    if [ \"\$ENABLE_UNFREEZE\" = \"1\" ] && [ \"\$ANY_FROZEN\" = \"1\" ]; then")
+            appendLine("        ensure_oplus_hans_keepalive >/dev/null 2>&1")
+            appendLine("        KA_REFRESHED=1")
             appendLine("        NOW_EPOCH=\$(date +%s 2>/dev/null)")
             appendLine("        case \"\$NOW_EPOCH\" in")
             appendLine("            ''|*[!0-9]*) NOW_EPOCH=0 ;;")
@@ -454,6 +475,14 @@ object RootKeepAliveCommands {
             appendLine("            else")
             appendLine("                LAST_OEM_ENSURE_EPOCH=1")
             appendLine("            fi")
+            appendLine("        fi")
+            appendLine("    fi")
+            appendLine()
+            appendLine("    if [ \"\$ENABLE_UNFREEZE\" = \"1\" ] && [ \"\$KA_REFRESHED\" = \"0\" ]; then")
+            appendLine("        if [ \"\$RESTARTED\" = \"1\" ]; then")
+            appendLine("            ensure_oplus_hans_keepalive >/dev/null 2>&1")
+            appendLine("        elif [ \"\$TICK\" -gt 0 ] && [ \$((TICK % OEM_KA_REFRESH_TICKS)) -eq 0 ]; then")
+            appendLine("            ensure_oplus_hans_keepalive >/dev/null 2>&1")
             appendLine("        fi")
             appendLine("    fi")
             appendLine()
@@ -552,10 +581,11 @@ object RootKeepAliveCommands {
     ): String {
         val pkg = validatePackageName(packageName)
         val safeUserId = userId.coerceAtLeast(0)
+        val safeDir = validateWorkDir(workDir)
         return buildString {
-            append(buildStopWatchdogCommand(workDir))
+            append(buildStopWatchdogCommand(safeDir))
             if (removeOemWhitelist) {
-                append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_REMOVE, pkg, safeUserId))
+                append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_REMOVE, pkg, safeUserId, safeDir))
             }
         }
     }
@@ -602,11 +632,13 @@ object RootKeepAliveCommands {
     ): String {
         val pkg = validatePackageName(packageName)
         val safeUserId = userId.coerceAtLeast(0)
+        val safeDir = validateWorkDir(workDir)
         val serviceComp = buildComponentName(pkg, config.foregroundServiceClass)
         val notifComp = buildComponentName(pkg, config.notificationServiceClass)
 
         return buildString {
             appendLine("echo \"$SENTINEL_UID=\$(id -u 2>/dev/null)\"")
+            appendLine("mkdir -p ${shellQuote(safeDir)} 2>/dev/null || true")
             if (alsoStartForegroundService) {
                 appendLine(
                     buildStartForegroundServiceCommand(
@@ -618,11 +650,23 @@ object RootKeepAliveCommands {
                 )
             }
             if (config.enableDozeAndAppOps) {
+                // On ColorOS / Realme UI / OxygenOS, purge any stale (potentially InvalidDozeWhitelist-
+                // tainted) Doze entry BEFORE invoking RootOemBridge oplus-allow so Battery.apk executes
+                // its own addPowerSaveWhitelistApp and clears OplusDeviceIdleHelper.mInvalidWhiteList.
+                if (sdkInt >= 23) {
+                    appendLine("if $OPLUS_DETECT_CONDITION; then")
+                    appendLine("    dumpsys deviceidle whitelist -$pkg 2>/dev/null || cmd deviceidle whitelist -$pkg 2>/dev/null || true")
+                    appendLine("fi")
+                }
+                append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, safeUserId, safeDir))
                 for (cmd in buildDozeAndAppOpsCommands(pkg, safeUserId, sdkInt)) {
                     appendLine(cmd)
                 }
-                append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, safeUserId))
                 appendLine("echo \"$SENTINEL_APPLY_DOZE=1\"")
+            } else if (config.enableUnfreeze) {
+                // Even when Doze/AppOps sub-toggle is off, register lightweight ColorOS HANS keep-alive
+                // if anti-freeze protection is enabled.
+                append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, safeUserId, safeDir))
             }
             if (config.enableNotificationListenerGuard) {
                 val notifCmd = buildAllowNotificationListenerCommand(notifComp, safeUserId, sdkInt)
@@ -777,7 +821,7 @@ object RootKeepAliveCommands {
             appendLine("fi")
             appendLine("APPOPS_ONE=\$(echo \"\$APPOPS_OUT\" | tr '\\n' ' ')")
             appendLine("echo \"$SENTINEL_APPOPS=\$APPOPS_ONE\"")
-            append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_STATUS, pkg, safeUserId))
+            append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_STATUS, pkg, safeUserId, safeDir))
         }
     }
 
@@ -848,6 +892,18 @@ object RootKeepAliveCommands {
             map[SENTINEL_OEM_OPLUS_BG] == "0" -> false
             else -> null
         }
+        val oemHansKeepAliveActive = when {
+            !rootGranted -> null
+            map[SENTINEL_OEM_HANS_KA] == "1" -> true
+            map[SENTINEL_OEM_HANS_KA] == "0" -> false
+            else -> null
+        }
+        val inInvalidDozeWhitelist = when {
+            !rootGranted -> null
+            map[SENTINEL_OEM_INVALID_DOZE] == "1" -> true
+            map[SENTINEL_OEM_INVALID_DOZE] == "0" -> false
+            else -> null
+        }
         val detail = when {
             result.error != null -> result.error
             !rootGranted && result.stderr.isNotBlank() -> result.stderr.trim()
@@ -865,6 +921,8 @@ object RootKeepAliveCommands {
             appOpsAllowed = appOpsAllowed,
             freezeState = freezeState,
             oemWhitelistActive = oemWhitelistActive,
+            oemHansKeepAliveActive = oemHansKeepAliveActive,
+            inInvalidDozeWhitelist = inInvalidDozeWhitelist,
             checkedAtMs = checkedAtMs,
             detailMessage = detail
         )

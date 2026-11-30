@@ -1,21 +1,18 @@
 package cn.ppps.forwarder.receiver
 
 import android.content.Context
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
-import com.google.gson.Gson
 import cn.ppps.forwarder.App.Companion.CALL_TYPE_MAP
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.entity.CallInfo
 import cn.ppps.forwarder.entity.MsgInfo
+import cn.ppps.forwarder.utils.BroadcastPendingResultGuard
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.PhoneUtils
+import cn.ppps.forwarder.utils.SendDispatcher
 import cn.ppps.forwarder.utils.SettingUtils
-import cn.ppps.forwarder.utils.Worker
-import cn.ppps.forwarder.workers.SendWorker
 import com.xuexiang.xrouter.utils.TextUtils
 import com.xuexiang.xutil.resource.ResUtils.getString
+import kotlinx.coroutines.delay
 import java.util.Date
 
 open class CallReceiver : PhoneStateReceiver() {
@@ -74,6 +71,26 @@ open class CallReceiver : PhoneStateReceiver() {
             return
         }
 
+        val appContext = context.applicationContext
+        val pendingResult = BroadcastPendingResultGuard.from(this)
+        SendDispatcher.dispatchReceiverTask(
+            context = appContext,
+            reason = "call-notice:$callType",
+            pendingResult = pendingResult
+        ) {
+            buildAndDispatchNotice(appContext, callType, phoneNumber)
+        }
+    }
+
+    private suspend fun buildAndDispatchNotice(appContext: Context, callType: Int, phoneNumber: String?) {
+        if (TextUtils.isEmpty(phoneNumber)) return
+
+        //判断是否开启该类型转发
+        if ((callType == 4 && !SettingUtils.enableCallType4) || (callType == 5 && !SettingUtils.enableCallType5) || (callType == 6 && !SettingUtils.enableCallType6)) {
+            Log.w(TAG, "未开启该类型转发，type=$callType")
+            return
+        }
+
         val contacts = PhoneUtils.getContactByNumber(phoneNumber)
         val contactName = if (contacts.isNotEmpty()) contacts[0].name else getString(R.string.unknown_number)
 
@@ -83,58 +100,55 @@ open class CallReceiver : PhoneStateReceiver() {
         msg.append(CALL_TYPE_MAP[callType.toString()] ?: getString(R.string.unknown_call))
 
         val msgInfo = MsgInfo("call", phoneNumber.toString(), msg.toString(), Date(), "", -1, 0, callType)
-        val request = OneTimeWorkRequestBuilder<SendWorker>().setInputData(
-            workDataOf(
-                Worker.SEND_MSG_INFO to Gson().toJson(msgInfo)
-            )
-        ).build()
-        WorkManager.getInstance(context).enqueue(request)
+        SendDispatcher.executeMessageWithFallback(appContext, msgInfo)
     }
 
     //转发通话记录
     private fun sendCallMsg(context: Context, callType: Int, phoneNumber: String?) {
-        //必须休眠才能获取来电记录，否则可能获取到上一次通话的
-        Thread.sleep(1000)
+        val appContext = context.applicationContext
+        val pendingResult = BroadcastPendingResultGuard.from(this)
+        SendDispatcher.dispatchReceiverTask(
+            context = appContext,
+            reason = "call-msg:$callType",
+            pendingResult = pendingResult
+        ) {
+            //必须延迟获取来电记录，否则可能获取到上一次通话的（使用协程 delay 避免阻塞主广播线程）
+            delay(1000L)
 
-        //获取后一条通话记录
-        Log.d(TAG, "callType = $callType, phoneNumber = $phoneNumber")
-        val callInfo: CallInfo? = PhoneUtils.getLastCallInfo(callType, phoneNumber)
-        Log.d(TAG, "callInfo = $callInfo")
-        if (callInfo?.number == null) {
-            Log.w(TAG, "查不到通话记录直接发通知")
-            sendNotice(context, callType, phoneNumber)
-            return
+            //获取后一条通话记录
+            Log.d(TAG, "callType = $callType, phoneNumber = $phoneNumber")
+            val callInfo: CallInfo? = PhoneUtils.getLastCallInfo(callType, phoneNumber)
+            Log.d(TAG, "callInfo = $callInfo")
+            if (callInfo?.number == null) {
+                Log.w(TAG, "查不到通话记录直接发通知")
+                buildAndDispatchNotice(appContext, callType, phoneNumber)
+                return@dispatchReceiverTask
+            }
+
+            //判断是否开启该类型转发
+            if ((callInfo.type == 1 && !SettingUtils.enableCallType1) || (callInfo.type == 2 && !SettingUtils.enableCallType2) || (callInfo.type == 3 && !SettingUtils.enableCallType3)) {
+                Log.w(TAG, "未开启该类型转发，type=" + callInfo.type)
+                return@dispatchReceiverTask
+            }
+
+            //卡槽id：-1=获取失败、0=卡槽1、1=卡槽2
+            val simSlot = callInfo.simId
+            //获取卡槽信息
+            val simInfo = when (simSlot) {
+                0 -> "SIM1_" + SettingUtils.extraSim1
+                1 -> "SIM2_" + SettingUtils.extraSim2
+                else -> ""
+            }
+
+            //获取联系人姓名
+            if (TextUtils.isEmpty(callInfo.name)) {
+                val contacts = PhoneUtils.getContactByNumber(phoneNumber)
+                callInfo.name = if (contacts.isNotEmpty()) contacts[0].name else getString(R.string.unknown_number)
+            }
+
+            val msgInfo = MsgInfo("call", callInfo.number, PhoneUtils.getCallMsg(callInfo), Date(), simInfo, simSlot, callInfo.subId, callType)
+            SendDispatcher.executeMessageWithFallback(appContext, msgInfo)
         }
-
-        //判断是否开启该类型转发
-        if ((callInfo.type == 1 && !SettingUtils.enableCallType1) || (callInfo.type == 2 && !SettingUtils.enableCallType2) || (callInfo.type == 3 && !SettingUtils.enableCallType3)) {
-            Log.w(TAG, "未开启该类型转发，type=" + callInfo.type)
-            return
-        }
-
-        //卡槽id：-1=获取失败、0=卡槽1、1=卡槽2
-        val simSlot = callInfo.simId
-        //获取卡槽信息
-        val simInfo = when (simSlot) {
-            0 -> "SIM1_" + SettingUtils.extraSim1
-            1 -> "SIM2_" + SettingUtils.extraSim2
-            else -> ""
-        }
-
-        //获取联系人姓名
-        if (TextUtils.isEmpty(callInfo.name)) {
-            val contacts = PhoneUtils.getContactByNumber(phoneNumber)
-            callInfo.name = if (contacts.isNotEmpty()) contacts[0].name else getString(R.string.unknown_number)
-        }
-
-        val msgInfo = MsgInfo("call", callInfo.number, PhoneUtils.getCallMsg(callInfo), Date(), simInfo, simSlot, callInfo.subId, callType)
-        val request = OneTimeWorkRequestBuilder<SendWorker>().setInputData(
-            workDataOf(
-                Worker.SEND_MSG_INFO to Gson().toJson(msgInfo)
-            )
-        ).build()
-        WorkManager.getInstance(context).enqueue(request)
-
     }
 
 }

@@ -1197,6 +1197,17 @@
 
                     </LinearLayout>
 
+                    <TextView
+                        android:id="@+id/tv_root_exclude_recents_hint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/root_exclude_recents_hint"
+                        android:textColor="@color/toast_warning_color"
+                        android:textSize="@dimen/text_size_mini"
+                        android:visibility="gone"
+                        tools:ignore="SmallSp" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

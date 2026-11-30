@@ -142,11 +142,19 @@ class RootKeepAliveCommandsTest {
         assertTrue(allow.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-allow' '$pkg' 0"))
         assertTrue(allow.contains("|| true"))
 
-        val remove = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_REMOVE, pkg, userId = 10)
-        assertTrue(remove.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-remove' '$pkg' 10"))
+        val keepAlive = RootKeepAliveCommands.buildOemBridgeCommand(
+            RootOemBridge.CMD_OPLUS_KEEPALIVE,
+            pkg,
+            userId = 0,
+            workDir = workDir
+        )
+        assertTrue(keepAlive.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-keepalive' '$pkg' 0 '$workDir'"))
 
-        val status = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_STATUS, pkg, userId = 0)
-        assertTrue(status.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-status' '$pkg' 0"))
+        val remove = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_REMOVE, pkg, userId = 10, workDir = workDir)
+        assertTrue(remove.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-remove' '$pkg' 10 '$workDir'"))
+
+        val status = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_STATUS, pkg, userId = 0, workDir = workDir)
+        assertTrue(status.contains("cn.ppps.forwarder.utils.root.RootOemBridge 'oplus-status' '$pkg' 0 '$workDir'"))
 
         assertThrowsIllegalArg {
             RootKeepAliveCommands.buildOemBridgeCommand("invalid-cmd", pkg, 0)
@@ -154,6 +162,45 @@ class RootKeepAliveCommandsTest {
         assertThrowsIllegalArg {
             RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, "bad;id", 0)
         }
+        assertThrowsIllegalArg {
+            RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, 0, "/bad\ndir")
+        }
+    }
+
+    @Test
+    fun buildBatchedApplyScript_ordersOplusDozePurgeBeforeOemAllowAndDozeAdd() {
+        val script = RootKeepAliveCommands.buildBatchedApplyScript(
+            packageName = pkg,
+            userId = 0,
+            appUid = 10303,
+            sdkInt = 36,
+            workDir = workDir,
+            config = RootKeepAliveConfig(enabled = true)
+        )
+        val purgeIdx = script.indexOf("dumpsys deviceidle whitelist -$pkg")
+        val oemAllowIdx = script.indexOf("'oplus-allow' '$pkg' 0 '$workDir'")
+        val addIdx = script.indexOf("dumpsys deviceidle whitelist +$pkg")
+
+        assertTrue("Expected OPlus Doze pre-purge command", purgeIdx >= 0)
+        assertTrue("Expected oplus-allow invocation with workDir", oemAllowIdx > purgeIdx)
+        assertTrue("Expected Doze whitelist +pkg AFTER oplus-allow so Battery.apk clears InvalidDozeWhitelist", addIdx > oemAllowIdx)
+
+        // When Doze/AppOps is off but anti-freeze is on, lightweight oplus-keepalive is still applied
+        val unfreezeOnly = RootKeepAliveCommands.buildBatchedApplyScript(
+            packageName = pkg,
+            userId = 0,
+            appUid = 10303,
+            sdkInt = 36,
+            workDir = workDir,
+            config = RootKeepAliveConfig(
+                enabled = true,
+                enableDozeAndAppOps = false,
+                enableUnfreeze = true,
+                enableWatchdog = false
+            )
+        )
+        assertTrue(unfreezeOnly.contains("'oplus-keepalive' '$pkg' 0 '$workDir'"))
+        assertFalse(unfreezeOnly.contains("'oplus-allow'"))
     }
 
     @Test
@@ -249,8 +296,12 @@ class RootKeepAliveCommandsTest {
         assertTrue(script.contains("cgroup.events"))
         assertTrue(script.contains("cgroup.freeze"))
         assertTrue(script.contains("/sys/fs/cgroup/apps/uid_\${APP_UID}/cgroup.freeze"))
+        assertTrue(script.contains("ensure_oplus_hans_keepalive"))
+        assertTrue(script.contains("'oplus-keepalive' '$pkg' 0 '$workDir'"))
         assertTrue(script.contains("ensure_oplus_oem_exemption"))
+        assertTrue(script.contains("'oplus-allow' '$pkg' 0 '$workDir'"))
         assertTrue(script.contains("OEM_REENSURE_COOLDOWN=600"))
+        assertTrue(script.contains("OEM_KA_REFRESH_TICKS=20"))
         assertTrue(script.contains("freezer.state"))
         assertTrue(script.contains("T (stopped)"))
         assertTrue(script.contains("pidof 'cn.ppps.forwarder' 'cn.ppps.forwarder:bg'"))
@@ -308,7 +359,8 @@ class RootKeepAliveCommandsTest {
             workDir = workDir,
             appUid = 10303
         )
-        val oemScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, 0)
+        val oemScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, 0, workDir)
+        val oemKaScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, 0, workDir)
 
         assertShSyntaxValid("watchdog.sh", watchdogScript)
         assertShSyntaxValid("apply.sh", applyScript)
@@ -316,6 +368,7 @@ class RootKeepAliveCommandsTest {
         assertShSyntaxValid("disable.sh", disableScript)
         assertShSyntaxValid("status.sh", statusScript)
         assertShSyntaxValid("oem.sh", oemScript)
+        assertShSyntaxValid("oem_ka.sh", oemKaScript)
     }
 
     @Test
@@ -418,6 +471,8 @@ class RootKeepAliveCommandsTest {
             SMSF_DOZE=1
             SMSF_APPOPS=Uid mode: RUN_ANY_IN_BACKGROUND: allow
             SMSF_OEM_OPLUS_BG=1
+            SMSF_OEM_HANS_KA=1
+            SMSF_OEM_INVALID_DOZE=0
         """.trimIndent()
 
         val status = RootKeepAliveCommands.parseStatusOutput(
@@ -439,6 +494,8 @@ class RootKeepAliveCommandsTest {
         assertEquals(true, status.appOpsAllowed)
         assertEquals(FreezeState.UNFROZEN, status.freezeState)
         assertEquals(true, status.oemWhitelistActive)
+        assertEquals(true, status.oemHansKeepAliveActive)
+        assertEquals(false, status.inInvalidDozeWhitelist)
         assertEquals(9999L, status.checkedAtMs)
         assertNull(status.detailMessage)
     }
@@ -462,6 +519,8 @@ class RootKeepAliveCommandsTest {
         assertNull(denied.appOpsAllowed)
         assertEquals(FreezeState.UNKNOWN, denied.freezeState)
         assertNull(denied.oemWhitelistActive)
+        assertNull(denied.oemHansKeepAliveActive)
+        assertNull(denied.inInvalidDozeWhitelist)
         assertEquals("Permission denied", denied.detailMessage)
 
         val frozen = RootKeepAliveCommands.parseStatusOutput(
@@ -476,6 +535,8 @@ class RootKeepAliveCommandsTest {
                 SMSF_DOZE=0
                 SMSF_APPOPS=Uid mode: RUN_ANY_IN_BACKGROUND: ignore
                 SMSF_OEM_OPLUS_BG=0
+                SMSF_OEM_HANS_KA=0
+                SMSF_OEM_INVALID_DOZE=1
                 """.trimIndent(),
                 ""
             ),
@@ -490,13 +551,17 @@ class RootKeepAliveCommandsTest {
         assertEquals(false, frozen.appOpsAllowed)
         assertEquals(FreezeState.FROZEN, frozen.freezeState)
         assertEquals(false, frozen.oemWhitelistActive)
+        assertEquals(false, frozen.oemHansKeepAliveActive)
+        assertEquals(true, frozen.inInvalidDozeWhitelist)
 
-        // Non-OPlus ROM omits SMSF_OEM_OPLUS_BG -> oemWhitelistActive remains null
+        // Non-OPlus ROM omits OEM sentinels -> OEM fields remain null
         val nonOplus = RootKeepAliveCommands.parseStatusOutput(
             result = ShellResult(0, "SMSF_ROOT=1\nSMSF_FROZEN=0\n", "")
         )
         assertTrue(nonOplus.rootGranted)
         assertNull(nonOplus.oemWhitelistActive)
+        assertNull(nonOplus.oemHansKeepAliveActive)
+        assertNull(nonOplus.inInvalidDozeWhitelist)
     }
 
     private fun runSh(script: String): String {

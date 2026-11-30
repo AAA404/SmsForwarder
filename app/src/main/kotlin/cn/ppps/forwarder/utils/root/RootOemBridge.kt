@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
 import java.io.File
+import java.io.FileOutputStream
 import java.io.PrintStream
 
 /**
@@ -22,7 +23,7 @@ interface ExternalProviderCaller {
 }
 
 /**
- * Abstraction for reading root-accessible OEM config files during diagnostics.
+ * Abstraction for reading root-accessible OEM config files during diagnostics and sync.
  */
 interface OemFileReader {
     fun isDirectory(path: String): Boolean
@@ -30,30 +31,80 @@ interface OemFileReader {
 }
 
 /**
+ * Abstraction for writing/deleting root-accessible OEM config and boot-state files.
+ */
+interface OemFileWriter {
+    fun writeTextInPlace(path: String, content: String): Boolean
+    fun deleteIfExists(path: String): Boolean
+}
+
+/**
+ * Abstraction over ColorOS / Realme UI / OxygenOS `com.oplus.util.OplusCommonConfig` IPC
+ * (`OplusListManagerImpl` inside `system_server`), typed cleanly so JVM unit tests can assert
+ * exact payloads without relying on stubbed Android `Bundle` instances.
+ */
+interface OplusCommonConfigBridge {
+    fun setHansKeepAlive(packageName: String, keepAlive: Boolean): Boolean
+    fun queryHansKeepAlive(packageName: String): Boolean? = null
+    fun putBackgroundProtectList(allowList: List<String>): Boolean
+    fun getBackgroundProtectList(): List<String>? = null
+}
+
+/**
+ * Abstraction over Android `IDeviceIdleController` (`deviceidle` system service) used to
+ * purge ColorOS's `OplusDeviceIdleHelper` `mInvalidWhiteList` trap before delegating to
+ * `BatteryStatsProvider`.
+ */
+interface DeviceIdleBridge {
+    fun isPowerSaveWhitelistApp(packageName: String): Boolean?
+    fun removePowerSaveWhitelistApp(packageName: String): Boolean
+    fun addPowerSaveWhitelistApp(packageName: String): Boolean
+}
+
+/**
+ * Parsed representation of ColorOS `allow_prohibit_app.xml` (`Battery.apk` `Lr5/g;.B4`/`V1`).
+ */
+internal data class AllowProhibitLists(
+    val allow: List<String> = emptyList(),
+    val prohibit: List<String> = emptyList(),
+    val intelligent: List<String> = emptyList()
+)
+
+/**
  * Standalone helper executed under root (`UID 0`) via `app_process`:
  *
  * ```sh
  * CLASSPATH="$APK_PATH" app_process /system/bin \
- *     cn.ppps.forwarder.utils.root.RootOemBridge <cmd> <packageName> [userId]
+ *     cn.ppps.forwarder.utils.root.RootOemBridge <cmd> <packageName> [userId] [workDir]
  * ```
  *
- * Bridges ColorOS / Realme UI / OxygenOS official `ContentProvider` APIs that require
- * `ArrayList<String>` Bundle extras (unsupported by Android's `/system/bin/content` CLI)
- * and `oplus.permission.OPLUS_COMPONENT_SAFE` (satisfied by `UID 0`):
+ * Bridges ColorOS / Realme UI / OxygenOS official `system_server` & `ContentProvider` APIs
+ * under `UID 0`:
  *
+ * - `com.oplus.util.OplusCommonConfig` (`OplusListManagerImpl` in `system_server`):
+ *   - `"hans_airview_keep_alive"` (`pkgName`, `keepAlive`, flag `1` / `TO_AMS`) -> invokes
+ *     `IOplusHansManager.addHansKeepAliveApp` + `mKeepAliveList`, exempting the app in
+ *     `OplusHansImportance.isHansImportantCaseLocked` and `OplusNetworkPolicyManagerServiceEx`
+ *     across all HANS scenes (`LcdOn`, `LcdOff`, `FastFreezer`, `DeepSleep`).
+ *   - `"background_protect_list"` (`ArrayList<String>`, flag `1`) -> Settings UI parity.
+ * - `deviceidle` (`IDeviceIdleController` / `OplusDeviceIdleHelper`):
+ *   - Purges `/data/system/doze_wl_invalid.xml` (`mInvalidWhiteList`) before invoking
+ *     `BatteryStatsProvider`, preventing China-mode HANS from ignoring Doze exemption.
  * - `content://com.oplus.powermanager` (`BatteryStatsProvider`):
  *   - `power_control_add_white_list` / `power_control_remove_white_list` (`pc_white_list: ArrayList<String>`)
  *   - `getPowerControlList` (`allow_list`, `prohibit_list`)
+ *   - Syncs `/data/oplus/os/battery/allow_prohibit_app.xml` in-place (preserving existing entries
+ *     and inode ownership/SELinux label) to achieve full ColorOS Settings UI parity.
  * - `content://com.oplus.startup.provider` (`StartupProvider`):
  *   - `setStartupState` / `setAssociateStartState` / `getStartupState` (`packageList: ArrayList<String>`)
  *
- * Intentionally avoids any compile-time hidden SDK references (pure reflection for Android 8–16
- * `IActivityManager.getContentProviderExternal` + `IContentProvider.call`) and catches all
- * [Throwable]s so non-OPlus ROMs and future OEM changes degrade softly without crashing.
+ * Intentionally avoids any compile-time hidden SDK references (pure reflection for Android 8–16)
+ * and catches all [Throwable]s so non-OPlus ROMs and future OEM changes degrade softly.
  */
 object RootOemBridge {
 
     const val CMD_OPLUS_ALLOW = "oplus-allow"
+    const val CMD_OPLUS_KEEPALIVE = "oplus-keepalive"
     const val CMD_OPLUS_REMOVE = "oplus-remove"
     const val CMD_OPLUS_STATUS = "oplus-status"
 
@@ -73,9 +124,26 @@ object RootOemBridge {
     const val KEY_PROHIBIT_LIST = "prohibit_list"
     const val KEY_PACKAGE_LIST = "packageList"
 
+    const val CONFIG_HANS_KEEP_ALIVE = "hans_airview_keep_alive"
+    const val CONFIG_BACKGROUND_PROTECT_LIST = "background_protect_list"
+    const val KEY_HANS_PKG_NAME = "pkgName"
+    const val KEY_HANS_KEEP_ALIVE = "keepAlive"
+    const val OPLUS_COMMON_CONFIG_FLAG_TO_AMS = 1
+
+    const val INVALID_DOZE_WHITELIST_FILE = "/data/system/doze_wl_invalid.xml"
+    const val KERNEL_BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id"
+
+    internal const val BPM_VERIFY_WAIT_MS = 500L
+    internal const val BPM_RETRY_WAIT_MS = 300L
+
     private val OPLUS_BPM_FILES = listOf(
         "/data/oplus/os/bpm/bpm.xml",
         "/data/oppo/coloros/bpm/bpm.xml"
+    )
+
+    private val OPLUS_ALLOW_PROHIBIT_FILES = listOf(
+        "/data/oplus/os/battery/allow_prohibit_app.xml",
+        "/data/oppo/coloros/battery/allow_prohibit_app.xml"
     )
 
     private val OPLUS_POWER_CONTROL_WHITELIST_FILES = listOf(
@@ -89,6 +157,10 @@ object RootOemBridge {
         "/data/oppo/coloros/battery",
         "/data/oppo/coloros/bpm"
     )
+
+    private val XML_ALLOW_REGEX = Regex("""<allow>([^<]+)</allow>""")
+    private val XML_PROHIBIT_REGEX = Regex("""<prohibit>([^<]+)</prohibit>""")
+    private val XML_INTELLIGENT_REGEX = Regex("""<intelligent>([^<]+)</intelligent>""")
 
     private val defaultFileReader = object : OemFileReader {
         override fun isDirectory(path: String): Boolean = try {
@@ -105,6 +177,54 @@ object RootOemBridge {
         }
     }
 
+    private val defaultFileWriter = object : OemFileWriter {
+        override fun writeTextInPlace(path: String, content: String): Boolean = try {
+            val file = File(path)
+            if (file.exists() && file.isFile) {
+                // Overwrite in-place so existing inode uid/gid and SELinux security context stay intact.
+                FileOutputStream(file, false).use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                    out.fd.sync()
+                }
+                true
+            } else {
+                val parent = file.parentFile
+                if (parent != null && parent.isDirectory) {
+                    file.writeText(content, Charsets.UTF_8)
+                    file.setReadable(true, false)
+                    true
+                } else {
+                    false
+                }
+            }
+        } catch (_: Throwable) {
+            false
+        }
+
+        override fun deleteIfExists(path: String): Boolean = try {
+            val file = File(path)
+            !file.exists() || file.delete()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private object NoOpOplusCommonConfigBridge : OplusCommonConfigBridge {
+        override fun setHansKeepAlive(packageName: String, keepAlive: Boolean): Boolean = false
+        override fun putBackgroundProtectList(allowList: List<String>): Boolean = false
+    }
+
+    private object NoOpDeviceIdleBridge : DeviceIdleBridge {
+        override fun isPowerSaveWhitelistApp(packageName: String): Boolean? = null
+        override fun removePowerSaveWhitelistApp(packageName: String): Boolean = false
+        override fun addPowerSaveWhitelistApp(packageName: String): Boolean = false
+    }
+
+    private object NoOpFileWriter : OemFileWriter {
+        override fun writeTextInPlace(path: String, content: String): Boolean = false
+        override fun deleteIfExists(path: String): Boolean = false
+    }
+
     @JvmStatic
     fun main(args: Array<String>) {
         var exitCode = 1
@@ -113,7 +233,18 @@ object RootOemBridge {
                 args = args,
                 caller = AndroidExternalProviderCaller,
                 fileReader = defaultFileReader,
-                out = System.out
+                out = System.out,
+                fileWriter = defaultFileWriter,
+                commonConfig = AndroidOplusCommonConfigBridge,
+                deviceIdle = AndroidDeviceIdleBridge,
+                bootIdProvider = { readKernelBootId(defaultFileReader) },
+                sleeper = { ms ->
+                    try {
+                        Thread.sleep(ms)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
             )
         } catch (_: Throwable) {
             exitCode = 1
@@ -129,6 +260,26 @@ object RootOemBridge {
     }
 
     /**
+     * Backward-compatible overload for JVM tests that only supply provider caller & file reader.
+     */
+    internal fun runCommand(
+        args: Array<String>,
+        caller: ExternalProviderCaller,
+        fileReader: OemFileReader = defaultFileReader,
+        out: PrintStream = System.out
+    ): Int = runCommand(
+        args = args,
+        caller = caller,
+        fileReader = fileReader,
+        out = out,
+        fileWriter = NoOpFileWriter,
+        commonConfig = NoOpOplusCommonConfigBridge,
+        deviceIdle = NoOpDeviceIdleBridge,
+        bootIdProvider = { null },
+        sleeper = {}
+    )
+
+    /**
      * Executes a bridge command and writes `SMSF_OEM_*` sentinels to [out].
      * Separated from [main] so JVM unit tests can invoke it without triggering [System.exit].
      */
@@ -136,7 +287,12 @@ object RootOemBridge {
         args: Array<String>,
         caller: ExternalProviderCaller,
         fileReader: OemFileReader = defaultFileReader,
-        out: PrintStream = System.out
+        out: PrintStream = System.out,
+        fileWriter: OemFileWriter = defaultFileWriter,
+        commonConfig: OplusCommonConfigBridge = AndroidOplusCommonConfigBridge,
+        deviceIdle: DeviceIdleBridge = AndroidDeviceIdleBridge,
+        bootIdProvider: () -> String? = { readKernelBootId(fileReader) },
+        sleeper: (Long) -> Unit = {}
     ): Int {
         if (args.size < 2) return 1
         val cmd = args[0].trim()
@@ -146,29 +302,141 @@ object RootOemBridge {
             return 1
         }
         val userId = args.getOrNull(2)?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val workDir = args.getOrNull(3)?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+            try {
+                RootKeepAliveCommands.validateWorkDir(raw)
+            } catch (_: IllegalArgumentException) {
+                return 1
+            }
+        }
 
         return when (cmd) {
-            CMD_OPLUS_ALLOW -> handleOplusAllow(pkg, userId, caller, out)
-            CMD_OPLUS_REMOVE -> handleOplusRemove(pkg, userId, caller, out)
-            CMD_OPLUS_STATUS -> handleOplusStatus(pkg, userId, caller, fileReader, out)
+            CMD_OPLUS_ALLOW -> handleOplusAllow(
+                pkg = pkg,
+                userId = userId,
+                workDir = workDir,
+                caller = caller,
+                fileReader = fileReader,
+                fileWriter = fileWriter,
+                commonConfig = commonConfig,
+                deviceIdle = deviceIdle,
+                bootIdProvider = bootIdProvider,
+                sleeper = sleeper,
+                out = out
+            )
+            CMD_OPLUS_KEEPALIVE -> handleOplusKeepAlive(
+                pkg = pkg,
+                workDir = workDir,
+                fileWriter = fileWriter,
+                commonConfig = commonConfig,
+                bootIdProvider = bootIdProvider,
+                out = out
+            )
+            CMD_OPLUS_REMOVE -> handleOplusRemove(
+                pkg = pkg,
+                userId = userId,
+                workDir = workDir,
+                caller = caller,
+                fileReader = fileReader,
+                fileWriter = fileWriter,
+                commonConfig = commonConfig,
+                out = out
+            )
+            CMD_OPLUS_STATUS -> handleOplusStatus(
+                pkg = pkg,
+                userId = userId,
+                workDir = workDir,
+                caller = caller,
+                fileReader = fileReader,
+                commonConfig = commonConfig,
+                bootIdProvider = bootIdProvider,
+                out = out
+            )
             else -> 1
         }
+    }
+
+    private fun handleOplusKeepAlive(
+        pkg: String,
+        workDir: String?,
+        fileWriter: OemFileWriter,
+        commonConfig: OplusCommonConfigBridge,
+        bootIdProvider: () -> String?,
+        out: PrintStream
+    ): Int {
+        val hansKaOk = safeCall { commonConfig.setHansKeepAlive(pkg, true) }
+        if (hansKaOk) {
+            recordHansKeepAliveBootMarker(workDir, bootIdProvider, fileWriter)
+        }
+        out.println("${RootKeepAliveCommands.SENTINEL_OEM_HANS_KA}=${if (hansKaOk) 1 else 0}")
+        return if (hansKaOk) 0 else 1
     }
 
     private fun handleOplusAllow(
         pkg: String,
         userId: Int,
+        workDir: String?,
         caller: ExternalProviderCaller,
+        fileReader: OemFileReader,
+        fileWriter: OemFileWriter,
+        commonConfig: OplusCommonConfigBridge,
+        deviceIdle: DeviceIdleBridge,
+        bootIdProvider: () -> String?,
+        sleeper: (Long) -> Unit,
         out: PrintStream
     ): Int {
-        val powerOk = safeCall {
-            val extras = Bundle().apply {
-                putStringArrayList(KEY_PC_WHITE_LIST, arrayListOf(pkg))
+        // 1. Native ColorOS OplusListManager HANS keep-alive registration (in-memory, UID 0).
+        //    Exempts the app across LcdOn, LcdOff, FastFreezer, DeepSleep, and OplusNetworkPolicy.
+        val hansKaOk = safeCall { commonConfig.setHansKeepAlive(pkg, true) }
+        if (hansKaOk) {
+            recordHansKeepAliveBootMarker(workDir, bootIdProvider, fileWriter)
+        }
+        out.println("${RootKeepAliveCommands.SENTINEL_OEM_HANS_KA}=${if (hansKaOk) 1 else 0}")
+
+        // 2. Purge ColorOS InvalidDozeWhitelist trap BEFORE invoking BatteryStatsProvider so
+        //    Battery.apk's Ls4/c$c executes Lm8/c;.a(deviceIdle, pkg, ctx) instead of skipping it.
+        val inInvalidDoze = fileReader.readTextIfExists(INVALID_DOZE_WHITELIST_FILE)
+            ?.let { containsPackageToken(it, pkg) } == true
+        val oplusFsPresent = OPLUS_INDICATOR_DIRS.any { fileReader.isDirectory(it) } ||
+            OPLUS_BPM_FILES.any { fileReader.readTextIfExists(it) != null } ||
+            OPLUS_ALLOW_PROHIBIT_FILES.any { fileReader.readTextIfExists(it) != null }
+        var removedDozeForPurge = false
+        if (inInvalidDoze || ((hansKaOk || oplusFsPresent) && safeNullable { deviceIdle.isPowerSaveWhitelistApp(pkg) } == true)) {
+            removedDozeForPurge = safeCall { deviceIdle.removePowerSaveWhitelistApp(pkg) }
+        }
+
+        // 3. Call BatteryStatsProvider.power_control_add_white_list.
+        //    If Athena's bpm.xml exists on disk and didn't receive `pkg` after 500ms (e.g., due to
+        //    Battery.apk's 300ms RemoteGuardElfService cold-bind timeout in Ls4/c;.w), retry once.
+        val powerOk = callPowerControlAddWhiteList(pkg, userId, caller)
+        if (powerOk) {
+            val initialBpm = readExistingBpmFiles(fileReader)
+            if (initialBpm.isNotEmpty() && initialBpm.none { containsPackageToken(it, pkg) }) {
+                sleeper(BPM_VERIFY_WAIT_MS)
+                val afterWaitBpm = readExistingBpmFiles(fileReader)
+                if (afterWaitBpm.none { containsPackageToken(it, pkg) }) {
+                    callPowerControlAddWhiteList(pkg, userId, caller)
+                    sleeper(BPM_RETRY_WAIT_MS)
+                }
             }
-            caller.call(AUTHORITY_OPLUS_POWER, METHOD_POWER_ADD_WHITELIST, null, extras, userId) != null
         }
         out.println("${RootKeepAliveCommands.SENTINEL_OEM_OPLUS_ALLOW}=${if (powerOk) 1 else 0}")
 
+        // 4. ColorOS Settings UI parity: sync allow_prohibit_app.xml in-place and publish merged
+        //    allow list via OplusCommonConfig("background_protect_list", ..., TO_AMS).
+        if (powerOk || hansKaOk || oplusFsPresent) {
+            syncAllowProhibitAndBackgroundProtectList(
+                pkg = pkg,
+                addToAllow = true,
+                userId = userId,
+                caller = caller,
+                fileReader = fileReader,
+                fileWriter = fileWriter,
+                commonConfig = commonConfig
+            )
+        }
+
+        // 5. ColorOS StartupProvider auto-start + associate-start permissions.
         val startupOk = safeCall {
             val startupExtras = Bundle().apply {
                 putStringArrayList(KEY_PACKAGE_LIST, arrayListOf(pkg))
@@ -197,30 +465,66 @@ object RootOemBridge {
         if (startupOk) {
             out.println("${RootKeepAliveCommands.SENTINEL_OEM_OPLUS_STARTUP}=1")
         }
-        return if (powerOk || startupOk) 0 else 1
+
+        // 6. Safety net: if we removed pkg from Doze to purge mInvalidWhiteList and Battery.apk's
+        //    async Handler has not re-added it yet, re-add under UID 0 (never triggers the
+        //    `com.android.settings` InvalidDozeWhitelist check).
+        if (removedDozeForPurge && safeNullable { deviceIdle.isPowerSaveWhitelistApp(pkg) } == false) {
+            safeCall { deviceIdle.addPowerSaveWhitelistApp(pkg) }
+        }
+
+        return if (powerOk || hansKaOk || startupOk) 0 else 1
     }
 
     private fun handleOplusRemove(
         pkg: String,
         userId: Int,
+        workDir: String?,
         caller: ExternalProviderCaller,
+        fileReader: OemFileReader,
+        fileWriter: OemFileWriter,
+        commonConfig: OplusCommonConfigBridge,
         out: PrintStream
     ): Int {
+        val hansCleared = safeCall { commonConfig.setHansKeepAlive(pkg, false) }
+        deleteHansKeepAliveBootMarker(workDir, fileWriter)
+        if (hansCleared) {
+            out.println("${RootKeepAliveCommands.SENTINEL_OEM_HANS_KA}=0")
+        }
+
         val removed = safeCall {
             val extras = Bundle().apply {
                 putStringArrayList(KEY_PC_WHITE_LIST, arrayListOf(pkg))
             }
             caller.call(AUTHORITY_OPLUS_POWER, METHOD_POWER_REMOVE_WHITELIST, null, extras, userId) != null
         }
-        out.println("${RootKeepAliveCommands.SENTINEL_OEM_OPLUS_REMOVE}=${if (removed) 1 else 0}")
-        return if (removed) 0 else 1
+
+        val oplusFsPresent = OPLUS_ALLOW_PROHIBIT_FILES.any { fileReader.readTextIfExists(it) != null }
+        if (removed || hansCleared || oplusFsPresent) {
+            syncAllowProhibitAndBackgroundProtectList(
+                pkg = pkg,
+                addToAllow = false,
+                userId = userId,
+                caller = caller,
+                fileReader = fileReader,
+                fileWriter = fileWriter,
+                commonConfig = commonConfig
+            )
+        }
+
+        val anyRemoved = removed || hansCleared
+        out.println("${RootKeepAliveCommands.SENTINEL_OEM_OPLUS_REMOVE}=${if (anyRemoved) 1 else 0}")
+        return if (anyRemoved) 0 else 1
     }
 
     private fun handleOplusStatus(
         pkg: String,
         userId: Int,
+        workDir: String?,
         caller: ExternalProviderCaller,
         fileReader: OemFileReader,
+        commonConfig: OplusCommonConfigBridge,
+        bootIdProvider: () -> String?,
         out: PrintStream
     ): Int {
         var providerAvailable = false
@@ -240,26 +544,50 @@ object RootOemBridge {
             // Non-OPlus ROM or provider unavailable.
         }
 
-        val bpmContents = OPLUS_BPM_FILES.mapNotNull { fileReader.readTextIfExists(it) }
+        val bpmContents = readExistingBpmFiles(fileReader)
+        val allowProhibitContents = OPLUS_ALLOW_PROHIBIT_FILES.mapNotNull { fileReader.readTextIfExists(it) }
         val powerWhiteContents = OPLUS_POWER_CONTROL_WHITELIST_FILES.mapNotNull {
             fileReader.readTextIfExists(it)
         }
         val anyOplusDir = OPLUS_INDICATOR_DIRS.any { fileReader.isDirectory(it) }
+        val liveBgProtectList = safeNullable { commonConfig.getBackgroundProtectList() }
+        val liveHansKa = safeNullable { commonConfig.queryHansKeepAlive(pkg) }
 
-        val oplusDetected = providerAvailable || bpmContents.isNotEmpty() ||
-            powerWhiteContents.isNotEmpty() || anyOplusDir
+        val oplusDetected = providerAvailable ||
+            bpmContents.isNotEmpty() ||
+            allowProhibitContents.isNotEmpty() ||
+            powerWhiteContents.isNotEmpty() ||
+            anyOplusDir ||
+            liveBgProtectList != null ||
+            liveHansKa != null
 
         if (oplusDetected) {
             val inBpm = bpmContents.any { containsPackageToken(it, pkg) }
             val inPowerWhite = powerWhiteContents.any { containsPackageToken(it, pkg) }
+            val parsedAllowProhibit = allowProhibitContents.map { parseAllowProhibitXml(it) }
+            val inAllowFile = parsedAllowProhibit.any { pkg in it.allow }
+            val inProhibitFile = parsedAllowProhibit.any { pkg in it.prohibit }
+            val inLiveBgProtect = liveBgProtectList?.contains(pkg) == true
+
             val allowed = evaluateOplusBackgroundAllowed(
-                inAllowList = inAllowList,
-                inProhibitList = inProhibitList,
+                inAllowList = inAllowList || inAllowFile || inLiveBgProtect,
+                inProhibitList = inProhibitList || inProhibitFile,
                 bpmFilePresent = bpmContents.isNotEmpty(),
                 inBpmWhitelist = inBpm,
                 inPowerControlWhitelist = inPowerWhite
             )
             out.println("${RootKeepAliveCommands.SENTINEL_OEM_OPLUS_BG}=${if (allowed) 1 else 0}")
+
+            val invalidDozeContent = fileReader.readTextIfExists(INVALID_DOZE_WHITELIST_FILE)
+            val inInvalidDoze = invalidDozeContent != null && containsPackageToken(invalidDozeContent, pkg)
+            out.println("${RootKeepAliveCommands.SENTINEL_OEM_INVALID_DOZE}=${if (inInvalidDoze) 1 else 0}")
+
+            val hansKaActive = liveHansKa ?: isHansKeepAliveMarkerValidForCurrentBoot(
+                workDir = workDir,
+                fileReader = fileReader,
+                bootIdProvider = bootIdProvider
+            )
+            out.println("${RootKeepAliveCommands.SENTINEL_OEM_HANS_KA}=${if (hansKaActive) 1 else 0}")
         }
 
         try {
@@ -284,13 +612,175 @@ object RootOemBridge {
         return if (oplusDetected) 0 else 1
     }
 
+    private fun callPowerControlAddWhiteList(
+        pkg: String,
+        userId: Int,
+        caller: ExternalProviderCaller
+    ): Boolean = safeCall {
+        val extras = Bundle().apply {
+            putStringArrayList(KEY_PC_WHITE_LIST, arrayListOf(pkg))
+        }
+        caller.call(AUTHORITY_OPLUS_POWER, METHOD_POWER_ADD_WHITELIST, null, extras, userId) != null
+    }
+
+    private fun readExistingBpmFiles(fileReader: OemFileReader): List<String> =
+        OPLUS_BPM_FILES.mapNotNull { fileReader.readTextIfExists(it) }
+
     /**
-     * Combines `BatteryStatsProvider.getPowerControlList()` with Athena's `bpm.xml` (HANS
-     * `ThirdWhiteAppList` backing file) and `power_control_white_list`.
-     *
-     * Note: `power_control_add_white_list` updates `bpm.xml` + `power_control_white_list` +
-     * `power_consum_opt_status.xml`, whereas toggling the Settings UI also writes
-     * `allow_prohibit_app.xml` (returned as `allow_list` by `getPowerControlList`).
+     * Synchronizes ColorOS `allow_prohibit_app.xml` and `OplusCommonConfig("background_protect_list")`
+     * with full Settings UI (`PowerControlPresenter` msg `1005`) parity while preserving all
+     * existing package entries.
+     */
+    private fun syncAllowProhibitAndBackgroundProtectList(
+        pkg: String,
+        addToAllow: Boolean,
+        userId: Int,
+        caller: ExternalProviderCaller,
+        fileReader: OemFileReader,
+        fileWriter: OemFileWriter,
+        commonConfig: OplusCommonConfigBridge
+    ) {
+        val existingPath = OPLUS_ALLOW_PROHIBIT_FILES.firstOrNull {
+            fileReader.readTextIfExists(it) != null
+        }
+        val targetPath = existingPath ?: OPLUS_ALLOW_PROHIBIT_FILES.firstOrNull { path ->
+            val parent = path.substringBeforeLast('/', "")
+            parent.isNotEmpty() && fileReader.isDirectory(parent)
+        }
+        val rawXml = existingPath?.let { fileReader.readTextIfExists(it) }
+        val parsed = if (rawXml != null) parseAllowProhibitXml(rawXml) else AllowProhibitLists()
+
+        val allowSet = LinkedHashSet<String>(parsed.allow)
+        val prohibitSet = LinkedHashSet<String>(parsed.prohibit)
+        val intelligentSet = LinkedHashSet<String>(parsed.intelligent)
+
+        // Merge any entries currently reported by BatteryStatsProvider.getPowerControlList so
+        // we never drop packages present only in provider state.
+        try {
+            val res = caller.call(AUTHORITY_OPLUS_POWER, METHOD_POWER_GET_LIST, null, Bundle(), userId)
+            if (res != null) {
+                allowSet.addAll(res.getStringArrayList(KEY_ALLOW_LIST).orEmpty())
+                prohibitSet.addAll(res.getStringArrayList(KEY_PROHIBIT_LIST).orEmpty())
+            }
+        } catch (_: Throwable) {
+            // Optional merge.
+        }
+        safeNullable { commonConfig.getBackgroundProtectList() }?.let { allowSet.addAll(it) }
+
+        val modified = if (addToAllow) {
+            val added = allowSet.add(pkg)
+            val rmProhibit = prohibitSet.remove(pkg)
+            val rmIntel = intelligentSet.remove(pkg)
+            added || rmProhibit || rmIntel
+        } else {
+            allowSet.remove(pkg)
+        }
+
+        if (targetPath != null && (modified || (addToAllow && existingPath == null))) {
+            val updatedXml = serializeAllowProhibitXml(
+                AllowProhibitLists(
+                    allow = allowSet.toList(),
+                    prohibit = prohibitSet.toList(),
+                    intelligent = intelligentSet.toList()
+                )
+            )
+            safeCall { fileWriter.writeTextInPlace(targetPath, updatedXml) }
+        }
+
+        if (addToAllow || modified) {
+            safeCall { commonConfig.putBackgroundProtectList(allowSet.toList()) }
+        }
+    }
+
+    private fun hansKeepAliveMarkerPath(workDir: String): String =
+        "$workDir/${RootKeepAliveConstants.OEM_HANS_KA_BOOT_FILE}"
+
+    private fun recordHansKeepAliveBootMarker(
+        workDir: String?,
+        bootIdProvider: () -> String?,
+        fileWriter: OemFileWriter
+    ) {
+        if (workDir == null) return
+        val bootId = bootIdProvider()?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        safeCall { fileWriter.writeTextInPlace(hansKeepAliveMarkerPath(workDir), "$bootId\n") }
+    }
+
+    private fun deleteHansKeepAliveBootMarker(
+        workDir: String?,
+        fileWriter: OemFileWriter
+    ) {
+        if (workDir == null) return
+        safeCall { fileWriter.deleteIfExists(hansKeepAliveMarkerPath(workDir)) }
+    }
+
+    private fun isHansKeepAliveMarkerValidForCurrentBoot(
+        workDir: String?,
+        fileReader: OemFileReader,
+        bootIdProvider: () -> String?
+    ): Boolean {
+        if (workDir == null) return false
+        val currentBootId = bootIdProvider()?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val recorded = fileReader.readTextIfExists(hansKeepAliveMarkerPath(workDir))?.trim()
+        return !recorded.isNullOrEmpty() && recorded == currentBootId
+    }
+
+    private fun readKernelBootId(fileReader: OemFileReader): String? =
+        fileReader.readTextIfExists(KERNEL_BOOT_ID_FILE)?.trim()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Parses ColorOS `allow_prohibit_app.xml` (`<allow>`, `<prohibit>`, `<intelligent>` tags).
+     */
+    internal fun parseAllowProhibitXml(xml: String): AllowProhibitLists {
+        if (xml.isBlank()) return AllowProhibitLists()
+        val allow = LinkedHashSet<String>()
+        val prohibit = LinkedHashSet<String>()
+        val intelligent = LinkedHashSet<String>()
+        for (m in XML_ALLOW_REGEX.findAll(xml)) {
+            val v = m.groupValues[1].trim()
+            if (v.isNotEmpty()) allow.add(v)
+        }
+        for (m in XML_PROHIBIT_REGEX.findAll(xml)) {
+            val v = m.groupValues[1].trim()
+            if (v.isNotEmpty()) prohibit.add(v)
+        }
+        for (m in XML_INTELLIGENT_REGEX.findAll(xml)) {
+            val v = m.groupValues[1].trim()
+            if (v.isNotEmpty()) intelligent.add(v)
+        }
+        return AllowProhibitLists(
+            allow = allow.toList(),
+            prohibit = prohibit.toList(),
+            intelligent = intelligent.toList()
+        )
+    }
+
+    /**
+     * Serializes [lists] into the exact XML schema produced by `Battery.apk` `Lr5/g;.B4`.
+     */
+    internal fun serializeAllowProhibitXml(lists: AllowProhibitLists): String = buildString {
+        appendLine("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>")
+        appendLine("<gs>")
+        appendLine("    <filter-name>allow_prohibit</filter-name>")
+        for (pkg in lists.allow) {
+            append("    <allow>").append(escapeXmlText(pkg)).appendLine("</allow>")
+        }
+        for (pkg in lists.prohibit) {
+            append("    <prohibit>").append(escapeXmlText(pkg)).appendLine("</prohibit>")
+        }
+        for (pkg in lists.intelligent) {
+            append("    <intelligent>").append(escapeXmlText(pkg)).appendLine("</intelligent>")
+        }
+        appendLine("</gs>")
+    }
+
+    private fun escapeXmlText(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+
+    /**
+     * Combines `BatteryStatsProvider.getPowerControlList()`, `allow_prohibit_app.xml`, Athena's
+     * `bpm.xml` (HANS `ThirdWhiteAppList` backing file), and `power_control_white_list`.
      */
     internal fun evaluateOplusBackgroundAllowed(
         inAllowList: Boolean,
@@ -321,6 +811,143 @@ object RootOemBridge {
         block()
     } catch (_: Throwable) {
         false
+    }
+
+    private inline fun <T> safeNullable(block: () -> T?): T? = try {
+        block()
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * Reflection bridge to `com.oplus.util.OplusCommonConfig` (`OplusListManagerImpl` inside
+     * `system_server`). Safe on non-OPlus ROMs (returns `false` / `null`).
+     */
+    private object AndroidOplusCommonConfigBridge : OplusCommonConfigBridge {
+        private const val CLASS_OPLUS_COMMON_CONFIG = "com.oplus.util.OplusCommonConfig"
+
+        private fun getInstance(): Any? = try {
+            val cls = Class.forName(CLASS_OPLUS_COMMON_CONFIG)
+            cls.getMethod("getInstance").invoke(null)
+        } catch (_: Throwable) {
+            null
+        }
+
+        private fun putConfigInfo(configName: String, bundle: Bundle, flag: Int): Boolean {
+            val instance = getInstance() ?: return false
+            return try {
+                val method = instance.javaClass.getMethod(
+                    "putConfigInfo",
+                    String::class.java,
+                    Bundle::class.java,
+                    Int::class.javaPrimitiveType
+                )
+                (method.invoke(instance, configName, bundle, flag) as? Boolean) == true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        private fun getConfigInfo(configName: String, flag: Int): Bundle? {
+            val instance = getInstance() ?: return null
+            return try {
+                val method = instance.javaClass.getMethod(
+                    "getConfigInfo",
+                    String::class.java,
+                    Int::class.javaPrimitiveType
+                )
+                method.invoke(instance, configName, flag) as? Bundle
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        override fun setHansKeepAlive(packageName: String, keepAlive: Boolean): Boolean {
+            val bundle = Bundle().apply {
+                putString(KEY_HANS_PKG_NAME, packageName)
+                putBoolean(KEY_HANS_KEEP_ALIVE, keepAlive)
+            }
+            return putConfigInfo(CONFIG_HANS_KEEP_ALIVE, bundle, OPLUS_COMMON_CONFIG_FLAG_TO_AMS)
+        }
+
+        override fun queryHansKeepAlive(packageName: String): Boolean? {
+            val bundle = getConfigInfo(CONFIG_HANS_KEEP_ALIVE, OPLUS_COMMON_CONFIG_FLAG_TO_AMS)
+                ?: return null
+            bundle.getStringArrayList(CONFIG_HANS_KEEP_ALIVE)?.let { return it.contains(packageName) }
+            bundle.getStringArrayList(KEY_HANS_PKG_NAME)?.let { return it.contains(packageName) }
+            if (bundle.containsKey(packageName)) {
+                return bundle.getBoolean(packageName, false)
+            }
+            return null
+        }
+
+        override fun putBackgroundProtectList(allowList: List<String>): Boolean {
+            val bundle = Bundle().apply {
+                putStringArrayList(CONFIG_BACKGROUND_PROTECT_LIST, ArrayList(allowList))
+            }
+            return putConfigInfo(
+                CONFIG_BACKGROUND_PROTECT_LIST,
+                bundle,
+                OPLUS_COMMON_CONFIG_FLAG_TO_AMS
+            )
+        }
+
+        override fun getBackgroundProtectList(): List<String>? {
+            val bundle = getConfigInfo(
+                CONFIG_BACKGROUND_PROTECT_LIST,
+                OPLUS_COMMON_CONFIG_FLAG_TO_AMS
+            ) ?: return null
+            return bundle.getStringArrayList(CONFIG_BACKGROUND_PROTECT_LIST)
+        }
+    }
+
+    /**
+     * Reflection bridge to Android `IDeviceIdleController` (`deviceidle` system service).
+     */
+    private object AndroidDeviceIdleBridge : DeviceIdleBridge {
+        private fun getController(): Any? {
+            return try {
+                val smCls = Class.forName("android.os.ServiceManager")
+                val binder = smCls.getMethod("getService", String::class.java)
+                    .invoke(null, "deviceidle") as? IBinder ?: return null
+                val stubCls = Class.forName("android.os.IDeviceIdleController\$Stub")
+                stubCls.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        override fun isPowerSaveWhitelistApp(packageName: String): Boolean? {
+            val ctrl = getController() ?: return null
+            return try {
+                ctrl.javaClass.getMethod("isPowerSaveWhitelistApp", String::class.java)
+                    .invoke(ctrl, packageName) as? Boolean
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        override fun removePowerSaveWhitelistApp(packageName: String): Boolean {
+            val ctrl = getController() ?: return false
+            return try {
+                ctrl.javaClass.getMethod("removePowerSaveWhitelistApp", String::class.java)
+                    .invoke(ctrl, packageName)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        override fun addPowerSaveWhitelistApp(packageName: String): Boolean {
+            val ctrl = getController() ?: return false
+            return try {
+                ctrl.javaClass.getMethod("addPowerSaveWhitelistApp", String::class.java)
+                    .invoke(ctrl, packageName)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
     }
 
     /**

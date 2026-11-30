@@ -1,9 +1,6 @@
 package cn.ppps.forwarder.utils
 
 import android.annotation.SuppressLint
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.database.entity.MsgAndLogs
@@ -42,9 +39,6 @@ import cn.ppps.forwarder.utils.sender.UrlSchemeUtils
 import cn.ppps.forwarder.utils.sender.WebhookUtils
 import cn.ppps.forwarder.utils.sender.WeworkAgentUtils
 import cn.ppps.forwarder.utils.sender.WeworkRobotUtils
-import cn.ppps.forwarder.workers.SendLogicWorker
-import cn.ppps.forwarder.workers.SendWorker
-import cn.ppps.forwarder.workers.UpdateLogsWorker
 import com.google.gson.Gson
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xutil.XUtil
@@ -56,35 +50,33 @@ object SendUtils {
 
     //重新匹配规则并发送消息
     fun rematchSendMsg(item: MsgAndLogs) {
-        val msgInfo = MsgInfo(item.msg.type, item.msg.from, item.msg.content, item.msg.time, item.msg.simInfo, item.msg.simSlot, item.msg.subId)
+        val msgInfo = MsgInfo(item.msg.type, item.msg.from, item.msg.content, item.msg.time, item.msg.simInfo, item.msg.simSlot, item.msg.subId, item.msg.callType)
         Log.d(TAG, "msgInfo = $msgInfo")
 
-        val request = OneTimeWorkRequestBuilder<SendWorker>().setInputData(
-            workDataOf(
-                Worker.SEND_MSG_INFO to Gson().toJson(msgInfo)
-            )
-        ).build()
-        WorkManager.getInstance(XUtil.getContext()).enqueue(request)
+        SendDispatcher.dispatchMessage(XUtil.getContext(), msgInfo)
     }
 
     //重试发送消息
     fun retrySendMsg(logId: Long) {
-        val item = Core.logs.getOne(logId)
-        val msgInfo = MsgInfo(item.msg.type, item.msg.from, item.msg.content, item.msg.time, item.msg.simInfo, item.msg.simSlot, item.msg.subId)
-        Log.d(TAG, "msgInfo = $msgInfo")
+        val context = XUtil.getContext()
+        SendDispatcher.dispatchIoTask(context, "retry:$logId") {
+            val item = Core.logs.getOne(logId)
+            val msgInfo = MsgInfo(item.msg.type, item.msg.from, item.msg.content, item.msg.time, item.msg.simInfo, item.msg.simSlot, item.msg.subId, item.msg.callType)
+            Log.d(TAG, "msgInfo = $msgInfo")
 
-        var senderIndex = 0
-        for (sender in item.rule.senderList) {
-            if (item.logs.senderId == sender.id) {
-                Log.d(TAG, "sender = $sender")
-                senderIndex = item.rule.senderList.indexOf(sender)
-                break
+            var senderIndex = 0
+            for (sender in item.rule.senderList) {
+                if (item.logs.senderId == sender.id) {
+                    Log.d(TAG, "sender = $sender")
+                    senderIndex = item.rule.senderList.indexOf(sender)
+                    break
+                }
             }
-        }
 
-        val rule = item.rule
-        rule.senderLogic = SENDER_LOGIC_RETRY
-        sendMsgSender(msgInfo, rule, senderIndex, logId, item.msg.id)
+            val rule = item.rule
+            rule.senderLogic = SENDER_LOGIC_RETRY
+            SendDispatcher.processRetryDirect(context, msgInfo, rule, senderIndex, logId, item.msg.id)
+        }
     }
 
     //匹配发送通道发送消息
@@ -215,16 +207,7 @@ object SendUtils {
         if (rule == null || rule.senderLogic == SENDER_LOGIC_RETRY) return
 
         if (senderIndex < rule.senderList.count() - 1 && (rule.senderLogic == SENDER_LOGIC_ALL || (status == 2 && rule.senderLogic == SENDER_LOGIC_UNTIL_FAIL) || (status == 0 && rule.senderLogic == SENDER_LOGIC_UNTIL_SUCCESS))) {
-            val request = OneTimeWorkRequestBuilder<SendLogicWorker>().setInputData(
-                workDataOf(
-                    Worker.SEND_MSG_INFO to Gson().toJson(msgInfo),
-                    //Worker.ruleId to rule.id,
-                    Worker.RULE to Gson().toJson(rule),
-                    Worker.SENDER_INDEX to senderIndex + 1,
-                    Worker.MSG_ID to msgId,
-                )
-            ).build()
-            WorkManager.getInstance(XUtil.getContext()).enqueue(request)
+            SendDispatcher.dispatchSenderStep(XUtil.getContext(), msgInfo, rule, senderIndex + 1, msgId)
         }
     }
 
@@ -245,12 +228,7 @@ object SendUtils {
         }
 
         val sendResponse = SendResponse(logId, status, response)
-        val request = OneTimeWorkRequestBuilder<UpdateLogsWorker>().setInputData(
-            workDataOf(
-                Worker.UPDATE_LOGS to Gson().toJson(sendResponse)
-            )
-        ).build()
-        WorkManager.getInstance(XUtil.getContext()).enqueue(request)
+        SendDispatcher.dispatchLogUpdate(XUtil.getContext(), sendResponse)
     }
 
 }
