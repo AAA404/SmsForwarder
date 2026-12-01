@@ -81,6 +81,7 @@ const val SP_ROOT_KEEP_ALIVE_DOZE_APPOPS = "root_keep_alive_doze_appops"
 const val SP_ROOT_KEEP_ALIVE_OOM_ADJ = "root_keep_alive_oom_adj"
 const val SP_ROOT_KEEP_ALIVE_WATCHDOG = "root_keep_alive_watchdog"
 const val SP_ROOT_KEEP_ALIVE_NOTIF_LISTENER = "root_keep_alive_notif_listener"
+const val SP_ROOT_KEEP_ALIVE_DISABLE_OEM_DEEP_SLEEP = "root_keep_alive_disable_oem_deep_sleep"
 const val SP_ROOT_WATCHDOG_INTERVAL = "root_watchdog_interval"
 
 //规则相关

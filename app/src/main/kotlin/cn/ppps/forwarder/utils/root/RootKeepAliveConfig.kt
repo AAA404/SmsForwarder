@@ -11,6 +11,7 @@ object RootKeepAliveConstants {
     const val WATCHDOG_STOP_FILE = "watchdog.stop"
     const val WATCHDOG_HEARTBEAT_FILE = "watchdog.heartbeat"
     const val OEM_HANS_KA_BOOT_FILE = "oem_hans_ka.boot"
+    const val OEM_DEEPSLEEP_PREV_FILE = "oem_deepsleep.prev"
 
     const val DEFAULT_FOREGROUND_SERVICE_CLASS = "cn.ppps.forwarder.service.ForegroundService"
     const val DEFAULT_NOTIFICATION_SERVICE_CLASS = "cn.ppps.forwarder.service.NotificationService"
@@ -54,6 +55,7 @@ data class RootKeepAliveConfig(
     val enableUnfreeze: Boolean = true,
     val enableWatchdog: Boolean = true,
     val enableNotificationListenerGuard: Boolean = true,
+    val enableDisableOemDeepSleep: Boolean = false,
     val watchdogIntervalSeconds: Int = RootKeepAliveConstants.DEFAULT_WATCHDOG_INTERVAL_SECONDS,
     val oomScoreAdj: Int = RootKeepAliveConstants.DEFAULT_OOM_SCORE_ADJ,
     val foregroundServiceClass: String = RootKeepAliveConstants.DEFAULT_FOREGROUND_SERVICE_CLASS,
@@ -87,6 +89,7 @@ data class WatchdogScriptSpec(
     val shortForegroundServiceComponent: String,
     val startAction: String = RootKeepAliveConstants.DEFAULT_START_ACTION,
     val notificationServiceComponent: String,
+    val shortNotificationServiceComponent: String = "",
     val intervalSeconds: Int = RootKeepAliveConstants.DEFAULT_WATCHDOG_INTERVAL_SECONDS,
     val enableOomScoreAdj: Boolean = true,
     val oomScoreAdj: Int = RootKeepAliveConstants.DEFAULT_OOM_SCORE_ADJ,
@@ -136,6 +139,13 @@ data class RootKeepAliveStatus(
      * or when root is unavailable.
      */
     val inInvalidDozeWhitelist: Boolean? = null,
+    /**
+     * ColorOS / Realme UI / OxygenOS Sleep Standby Optimization (`deepsleep_switch_state`)
+     * overnight Wi-Fi + Mobile Data shutdown risk state. `true` when `com.oplus.battery` is
+     * present and `deepsleep_switch_state` is `null`/empty/`1` (enabled by default); `false`
+     * when explicitly set to `0`; `null` on non-OPlus ROMs or when root is unavailable.
+     */
+    val oemDeepSleepNetworkCut: Boolean? = null,
     val checkedAtMs: Long = System.currentTimeMillis(),
     val detailMessage: String? = null
 ) {
@@ -151,6 +161,7 @@ data class RootApplyReport(
     val appliedDozeAndAppOps: Boolean = false,
     val appliedOemExemption: Boolean = false,
     val appliedOemHansKeepAlive: Boolean = false,
+    val appliedOemDeepSleepDisable: Boolean = false,
     val appliedOomScoreAdj: Boolean = false,
     val appliedNotificationListener: Boolean = false,
     val watchdogStarted: Boolean = false,

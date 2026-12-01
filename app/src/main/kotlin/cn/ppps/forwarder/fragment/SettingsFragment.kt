@@ -761,6 +761,9 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         b.scbRootOomAdj.isChecked = SettingUtils.enableRootOomAdj
         b.scbRootWatchdog.isChecked = SettingUtils.enableRootWatchdog
         b.scbRootNotifListener.isChecked = SettingUtils.enableRootNotifListener
+        b.scbRootDisableOemDeepSleep.isChecked = SettingUtils.enableRootDisableOemDeepSleep
+        b.layoutRootDisableOemDeepSleep.visibility =
+            if (hasOplusBatteryPackage() || SettingUtils.enableRootDisableOemDeepSleep) View.VISIBLE else View.GONE
 
         val initialInterval = SettingUtils.rootWatchdogInterval.coerceIn(
             RootKeepAliveConstants.MIN_WATCHDOG_INTERVAL_SECONDS,
@@ -814,6 +817,13 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
         b.scbRootNotifListener.setOnCheckedChangeListener { _: SmoothCheckBox, isChecked: Boolean ->
             SettingUtils.enableRootNotifListener = isChecked
+            if (initViewsFinished && SettingUtils.enableRootKeepAlive) {
+                scheduleDebouncedRootApply(400L)
+            }
+        }
+
+        b.scbRootDisableOemDeepSleep.setOnCheckedChangeListener { _: SmoothCheckBox, isChecked: Boolean ->
+            SettingUtils.enableRootDisableOemDeepSleep = isChecked
             if (initViewsFinished && SettingUtils.enableRootKeepAlive) {
                 scheduleDebouncedRootApply(400L)
             }
@@ -973,6 +983,15 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             if (SettingUtils.enableExcludeFromRecents) View.VISIBLE else View.GONE
     }
 
+    private fun hasOplusBatteryPackage(): Boolean {
+        return try {
+            requireContext().packageManager.getPackageInfo("com.oplus.battery", 0)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun renderRootKeepAliveChecking() {
         val b = binding ?: return
         if (!isAdded) return
@@ -983,6 +1002,9 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         b.tvRootStatusDoze.text = String.format(getString(R.string.root_status_doze), checking)
         if (b.tvRootStatusOem.visibility == View.VISIBLE) {
             b.tvRootStatusOem.text = String.format(getString(R.string.root_status_oem), checking)
+        }
+        if (b.tvRootStatusDeepsleep.visibility == View.VISIBLE) {
+            b.tvRootStatusDeepsleep.text = String.format(getString(R.string.root_status_oem_deepsleep), checking)
         }
     }
 
@@ -1066,6 +1088,28 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             }
             b.tvRootStatusOem.visibility = View.VISIBLE
             b.tvRootStatusOem.text = String.format(getString(R.string.root_status_oem), fullSummary)
+        }
+
+        when (status.oemDeepSleepNetworkCut) {
+            null -> {
+                b.tvRootStatusDeepsleep.visibility = View.GONE
+            }
+            true -> {
+                b.layoutRootDisableOemDeepSleep.visibility = View.VISIBLE
+                b.tvRootStatusDeepsleep.visibility = View.VISIBLE
+                b.tvRootStatusDeepsleep.text = String.format(
+                    getString(R.string.root_status_oem_deepsleep),
+                    getString(R.string.root_status_oem_deepsleep_cut_warn)
+                )
+            }
+            false -> {
+                b.layoutRootDisableOemDeepSleep.visibility = View.VISIBLE
+                b.tvRootStatusDeepsleep.visibility = View.VISIBLE
+                b.tvRootStatusDeepsleep.text = String.format(
+                    getString(R.string.root_status_oem_deepsleep),
+                    getString(R.string.root_status_oem_deepsleep_safe)
+                )
+            }
         }
     }
 

@@ -32,7 +32,9 @@ object RootKeepAliveCommands {
     const val SENTINEL_OEM_OPLUS_REMOVE = "SMSF_OEM_OPLUS_REMOVE"
     const val SENTINEL_OEM_HANS_KA = "SMSF_OEM_HANS_KA"
     const val SENTINEL_OEM_INVALID_DOZE = "SMSF_OEM_INVALID_DOZE"
+    const val SENTINEL_OEM_DEEPSLEEP_CUT = "SMSF_OEM_DEEPSLEEP_CUT"
     const val SENTINEL_APPLY_DOZE = "SMSF_APPLY_DOZE"
+    const val SENTINEL_APPLY_OEM_DEEPSLEEP = "SMSF_APPLY_OEM_DEEPSLEEP"
     const val SENTINEL_APPLY_NOTIF = "SMSF_APPLY_NOTIF"
     const val SENTINEL_APPLY_OOM = "SMSF_APPLY_OOM"
     const val SENTINEL_APPLY_WD_START = "SMSF_APPLY_WD_START"
@@ -299,6 +301,11 @@ object RootKeepAliveCommands {
         val shortServiceComp = validateComponentName(spec.shortForegroundServiceComponent)
         val actionStart = validateAction(spec.startAction)
         val notifComp = validateComponentName(spec.notificationServiceComponent)
+        val shortNotifComp = if (spec.shortNotificationServiceComponent.isNotBlank()) {
+            validateComponentName(spec.shortNotificationServiceComponent)
+        } else {
+            buildShortComponentName(pkg, notifComp.substringAfter('/'))
+        }
         val interval = spec.intervalSeconds.coerceIn(
             RootKeepAliveConstants.MIN_WATCHDOG_INTERVAL_SECONDS,
             RootKeepAliveConstants.MAX_WATCHDOG_INTERVAL_SECONDS
@@ -320,6 +327,7 @@ object RootKeepAliveCommands {
             appendLine("SHORT_SERVICE_COMP=${shellQuote(shortServiceComp)}")
             appendLine("ACTION_START=${shellQuote(actionStart)}")
             appendLine("NOTIF_COMP=${shellQuote(notifComp)}")
+            appendLine("SHORT_NOTIF_COMP=${shellQuote(shortNotifComp)}")
             appendLine("WORK_DIR=${shellQuote(workDir)}")
             appendLine("SCRIPT_TAG=${shellQuote(RootKeepAliveConstants.WATCHDOG_SCRIPT_NAME)}")
             appendLine("PID_FILE=\"\$WORK_DIR/${RootKeepAliveConstants.WATCHDOG_PID_FILE}\"")
@@ -419,6 +427,29 @@ object RootKeepAliveCommands {
             appendLine("ensure_notif_listener() {")
             appendLine("    [ \"\$ENABLE_NOTIF_LISTENER\" = \"1\" ] || return")
             appendLine("    [ \"\$SDK_INT\" -ge 26 ] || return")
+            appendLine("    FORCE=\"\${1:-0}\"")
+            appendLine("    if [ \"\$FORCE\" != \"1\" ]; then")
+            appendLine("        if [ \"\$USER_ID\" -gt 0 ]; then")
+            appendLine("            ENABLED_NL=\$(settings --user \"\$USER_ID\" get secure enabled_notification_listeners 2>/dev/null || settings get secure enabled_notification_listeners 2>/dev/null)")
+            appendLine("        else")
+            appendLine("            ENABLED_NL=\$(settings get secure enabled_notification_listeners 2>/dev/null)")
+            appendLine("        fi")
+            appendLine("        ENABLED_NL=\$(printf '%s' \"\$ENABLED_NL\" | tr -d '\\r\\n')")
+            appendLine("        NL_ENABLED=0")
+            appendLine("        case \":\$ENABLED_NL:\" in")
+            appendLine("            *\":\$NOTIF_COMP:\"*|*\":\$SHORT_NOTIF_COMP:\"*) NL_ENABLED=1 ;;")
+            appendLine("        esac")
+            appendLine("        if [ \"\$NL_ENABLED\" = \"1\" ]; then")
+            appendLine("            NL_SVC=\$(dumpsys activity services \"\$SHORT_NOTIF_COMP\" 2>/dev/null)")
+            appendLine("            case \"\$NL_SVC\" in")
+            appendLine("                *\"hasBound=true\"*)")
+            appendLine("                    case \"\$NL_SVC\" in")
+            appendLine("                        *\"app=ProcessRecord\"*) return 0 ;;")
+            appendLine("                    esac")
+            appendLine("                    ;;")
+            appendLine("            esac")
+            appendLine("        fi")
+            appendLine("    fi")
             appendLine("    if [ \"\$USER_ID\" -gt 0 ]; then")
             appendLine("        cmd notification allow_listener \"\$NOTIF_COMP\" \"\$USER_ID\" >/dev/null 2>&1 \\")
             appendLine("            || cmd notification allow_listener \"\$NOTIF_COMP\" >/dev/null 2>&1")
@@ -486,8 +517,10 @@ object RootKeepAliveCommands {
             appendLine("        fi")
             appendLine("    fi")
             appendLine()
-            appendLine("    if [ \"\$RESTARTED\" = \"1\" ] || [ \$((TICK % 10)) -eq 0 ]; then")
-            appendLine("        ensure_notif_listener")
+            appendLine("    if [ \"\$RESTARTED\" = \"1\" ]; then")
+            appendLine("        ensure_notif_listener 1")
+            appendLine("    elif [ \$((TICK % 10)) -eq 0 ]; then")
+            appendLine("        ensure_notif_listener 0")
             appendLine("    fi")
             appendLine()
             appendLine("    TICK=\$((TICK + 1))")
@@ -584,6 +617,7 @@ object RootKeepAliveCommands {
         val safeDir = validateWorkDir(workDir)
         return buildString {
             append(buildStopWatchdogCommand(safeDir))
+            append(buildRestoreOemDeepSleepSnippet(safeDir, safeUserId))
             if (removeOemWhitelist) {
                 append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_REMOVE, pkg, safeUserId, safeDir))
             }
@@ -668,6 +702,7 @@ object RootKeepAliveCommands {
                 // if anti-freeze protection is enabled.
                 append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, safeUserId, safeDir))
             }
+            append(buildApplyOemDeepSleepSnippet(safeDir, safeUserId, config.enableDisableOemDeepSleep))
             if (config.enableNotificationListenerGuard) {
                 val notifCmd = buildAllowNotificationListenerCommand(notifComp, safeUserId, sdkInt)
                 if (notifCmd != null) {
@@ -821,6 +856,7 @@ object RootKeepAliveCommands {
             appendLine("fi")
             appendLine("APPOPS_ONE=\$(echo \"\$APPOPS_OUT\" | tr '\\n' ' ')")
             appendLine("echo \"$SENTINEL_APPOPS=\$APPOPS_ONE\"")
+            append(buildOemDeepSleepStatusSnippet(safeUserId))
             append(buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_STATUS, pkg, safeUserId, safeDir))
         }
     }
@@ -904,6 +940,12 @@ object RootKeepAliveCommands {
             map[SENTINEL_OEM_INVALID_DOZE] == "0" -> false
             else -> null
         }
+        val oemDeepSleepNetworkCut = when {
+            !rootGranted -> null
+            map[SENTINEL_OEM_DEEPSLEEP_CUT] == "1" -> true
+            map[SENTINEL_OEM_DEEPSLEEP_CUT] == "0" -> false
+            else -> null
+        }
         val detail = when {
             result.error != null -> result.error
             !rootGranted && result.stderr.isNotBlank() -> result.stderr.trim()
@@ -923,9 +965,108 @@ object RootKeepAliveCommands {
             oemWhitelistActive = oemWhitelistActive,
             oemHansKeepAliveActive = oemHansKeepAliveActive,
             inInvalidDozeWhitelist = inInvalidDozeWhitelist,
+            oemDeepSleepNetworkCut = oemDeepSleepNetworkCut,
             checkedAtMs = checkedAtMs,
             detailMessage = detail
         )
+    }
+
+    private fun buildSettingsGetSecureExpr(key: String, userId: Int): String {
+        return if (userId > 0) {
+            "settings --user $userId get secure $key 2>/dev/null || settings get secure $key 2>/dev/null"
+        } else {
+            "settings get secure $key 2>/dev/null"
+        }
+    }
+
+    private fun buildSettingsPutSecureCmd(key: String, value: String, userId: Int): String {
+        return if (userId > 0) {
+            "settings --user $userId put secure $key $value 2>/dev/null || settings put secure $key $value 2>/dev/null"
+        } else {
+            "settings put secure $key $value 2>/dev/null"
+        }
+    }
+
+    private fun buildSettingsDeleteSecureCmd(key: String, userId: Int): String {
+        return if (userId > 0) {
+            "settings --user $userId delete secure $key 2>/dev/null || settings delete secure $key 2>/dev/null"
+        } else {
+            "settings delete secure $key 2>/dev/null"
+        }
+    }
+
+    private fun buildApplyOemDeepSleepSnippet(
+        workDir: String,
+        userId: Int,
+        disableDeepSleep: Boolean
+    ): String {
+        if (!disableDeepSleep) {
+            return buildRestoreOemDeepSleepSnippet(workDir, userId)
+        }
+        val prevFile = shellQuote("$workDir/${RootKeepAliveConstants.OEM_DEEPSLEEP_PREV_FILE}")
+        val getExpr = buildSettingsGetSecureExpr("deepsleep_switch_state", userId)
+        val putZero = buildSettingsPutSecureCmd("deepsleep_switch_state", "0", userId)
+        return buildString {
+            appendLine("if [ -n \"\$(pm path com.oplus.battery 2>/dev/null)\" ]; then")
+            appendLine("    DS_PREV_FILE=$prevFile")
+            appendLine("    if [ ! -f \"\$DS_PREV_FILE\" ]; then")
+            appendLine("        DS_CUR=\$($getExpr)")
+            appendLine("        DS_CUR=\$(printf '%s' \"\$DS_CUR\" | tr -d '\\r\\n')")
+            appendLine("        printf '%s\\n' \"\$DS_CUR\" > \"\$DS_PREV_FILE\" 2>/dev/null || true")
+            appendLine("        chmod 644 \"\$DS_PREV_FILE\" 2>/dev/null || true")
+            appendLine("    fi")
+            appendLine("    if $putZero; then")
+            appendLine("        echo \"$SENTINEL_APPLY_OEM_DEEPSLEEP=1\"")
+            appendLine("    else")
+            appendLine("        echo \"$SENTINEL_APPLY_OEM_DEEPSLEEP=0\"")
+            appendLine("    fi")
+            appendLine("fi")
+        }
+    }
+
+    private fun buildRestoreOemDeepSleepSnippet(
+        workDir: String,
+        userId: Int
+    ): String {
+        val prevFile = shellQuote("$workDir/${RootKeepAliveConstants.OEM_DEEPSLEEP_PREV_FILE}")
+        val putOne = buildSettingsPutSecureCmd("deepsleep_switch_state", "1", userId)
+        val delKey = buildSettingsDeleteSecureCmd("deepsleep_switch_state", userId)
+        return buildString {
+            appendLine("DS_PREV_FILE=$prevFile")
+            appendLine("if [ -f \"\$DS_PREV_FILE\" ]; then")
+            appendLine("    if [ -n \"\$(pm path com.oplus.battery 2>/dev/null)\" ]; then")
+            appendLine("        DS_PREV=\$(cat \"\$DS_PREV_FILE\" 2>/dev/null | tr -d '\\r\\n')")
+            appendLine("        case \"\$DS_PREV\" in")
+            appendLine("            \"\"|\"null\")")
+            appendLine("                $delKey || true")
+            appendLine("                ;;")
+            appendLine("            \"1\")")
+            appendLine("                $putOne || true")
+            appendLine("                ;;")
+            appendLine("            \"0\")")
+            appendLine("                ;;")
+            appendLine("            *)")
+            appendLine("                ;;")
+            appendLine("        esac")
+            appendLine("    fi")
+            appendLine("    rm -f \"\$DS_PREV_FILE\" 2>/dev/null || true")
+            appendLine("fi")
+        }
+    }
+
+    private fun buildOemDeepSleepStatusSnippet(userId: Int): String {
+        val getExpr = buildSettingsGetSecureExpr("deepsleep_switch_state", userId)
+        return buildString {
+            appendLine("if [ -n \"\$(pm path com.oplus.battery 2>/dev/null)\" ]; then")
+            appendLine("    DS_VAL=\$($getExpr)")
+            appendLine("    DS_VAL=\$(printf '%s' \"\$DS_VAL\" | tr -d '\\r\\n')")
+            appendLine("    if [ \"\$DS_VAL\" = \"0\" ]; then")
+            appendLine("        echo \"$SENTINEL_OEM_DEEPSLEEP_CUT=0\"")
+            appendLine("    else")
+            appendLine("        echo \"$SENTINEL_OEM_DEEPSLEEP_CUT=1\"")
+            appendLine("    fi")
+            appendLine("fi")
+        }
     }
 
     private fun buildPidofTargets(pkg: String, suffixes: List<String>): String {

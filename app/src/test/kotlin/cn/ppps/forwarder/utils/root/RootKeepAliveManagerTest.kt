@@ -132,6 +132,7 @@ class RootKeepAliveManagerTest {
                     SMSF_OEM_HANS_KA=1
                     SMSF_OEM_OPLUS_ALLOW=1
                     SMSF_APPLY_DOZE=1
+                    SMSF_APPLY_OEM_DEEPSLEEP=1
                     SMSF_APPLY_NOTIF=1
                     SMSF_APPLY_OOM=1
                     SMSF_APPLY_WD_STOP=1
@@ -154,6 +155,7 @@ class RootKeepAliveManagerTest {
                     SMSF_OEM_OPLUS_BG=1
                     SMSF_OEM_HANS_KA=1
                     SMSF_OEM_INVALID_DOZE=0
+                    SMSF_OEM_DEEPSLEEP_CUT=0
                     """.trimIndent(),
                     ""
                 )
@@ -163,6 +165,7 @@ class RootKeepAliveManagerTest {
         val env = createEnv()
         val config = RootKeepAliveConfig(
             enabled = true,
+            enableDisableOemDeepSleep = true,
             watchdogIntervalSeconds = 45,
             oomScoreAdj = -950
         )
@@ -173,6 +176,7 @@ class RootKeepAliveManagerTest {
         assertTrue(report.appliedDozeAndAppOps)
         assertTrue(report.appliedOemExemption)
         assertTrue(report.appliedOemHansKeepAlive)
+        assertTrue(report.appliedOemDeepSleepDisable)
         assertTrue(report.appliedOomScoreAdj)
         assertTrue(report.appliedNotificationListener)
         assertTrue(report.watchdogStarted)
@@ -187,6 +191,7 @@ class RootKeepAliveManagerTest {
         assertEquals(true, report.status.oemWhitelistActive)
         assertEquals(true, report.status.oemHansKeepAliveActive)
         assertEquals(false, report.status.inInvalidDozeWhitelist)
+        assertEquals(false, report.status.oemDeepSleepNetworkCut)
 
         // Verify watchdog script was atomically written with configured interval & oom_score_adj
         val scriptFile = File(env.workDir, RootKeepAliveConstants.WATCHDOG_SCRIPT_NAME)
@@ -194,12 +199,15 @@ class RootKeepAliveManagerTest {
         val scriptText = scriptFile.readText(Charsets.UTF_8)
         assertTrue(scriptText.contains("INTERVAL=45"))
         assertTrue(scriptText.contains("OOM_ADJ=-950"))
+        assertTrue(scriptText.contains("SHORT_NOTIF_COMP='cn.ppps.forwarder/.service.NotificationService'"))
         assertTrue(scriptText.contains("ensure_oplus_hans_keepalive"))
         assertEquals(2, shell.executedScripts.size) // 1 batched apply + 1 live status query
         val workDirPath = env.workDir.absolutePath
         assertTrue(shell.executedScripts[0].contains("'oplus-allow' 'cn.ppps.forwarder' 0 '$workDirPath'"))
+        assertTrue(shell.executedScripts[0].contains("settings put secure deepsleep_switch_state 0"))
         assertTrue(shell.executedScripts[1].contains("APP_UID=10234"))
         assertTrue(shell.executedScripts[1].contains("'oplus-status' 'cn.ppps.forwarder' 0 '$workDirPath'"))
+        assertTrue(shell.executedScripts[1].contains("deepsleep_switch_state"))
     }
 
     @Test
@@ -314,8 +322,39 @@ class RootKeepAliveManagerTest {
         assertEquals(1, shell.executedScripts.size)
         val script = shell.executedScripts.single()
         assertTrue(script.contains("kill -TERM"))
+        assertTrue(script.contains(RootKeepAliveConstants.OEM_DEEPSLEEP_PREV_FILE))
         assertTrue(script.contains("'oplus-remove' 'cn.ppps.forwarder' 0 '${env.workDir.absolutePath}'"))
         assertEquals(RootKeepAliveConstants.STOP_WATCHDOG_TIMEOUT_MS, shell.timeoutsUsed.single())
+    }
+
+    @Test
+    fun applyIfEnabled_optInOemDeepSleepDefaultFalseRestoresInsteadOfDisabling() = runBlocking {
+        val shell = FakeShellExecutor { _, _ ->
+            ShellResult(
+                0,
+                """
+                SMSF_UID=0
+                SMSF_APPLY_DOZE=1
+                SMSF_APPLY_WD_STOP=1
+                """.trimIndent(),
+                ""
+            )
+        }
+        val manager = createManager(shell)
+        val env = createEnv()
+        val cfg = RootKeepAliveConfig(
+            enabled = true,
+            enableWatchdog = false
+        )
+        assertFalse(cfg.enableDisableOemDeepSleep)
+
+        val report = manager.applyIfEnabled(env, cfg)
+        assertNotNull(report)
+        assertTrue(report!!.isSuccess)
+        assertFalse(report.appliedOemDeepSleepDisable)
+        val script = shell.executedScripts.single()
+        assertFalse(script.contains("settings put secure deepsleep_switch_state 0"))
+        assertTrue(script.contains(RootKeepAliveConstants.OEM_DEEPSLEEP_PREV_FILE))
     }
 
     @Test

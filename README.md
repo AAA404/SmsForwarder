@@ -19,8 +19,8 @@
 >   - **省电、AppOps 与厂商 HANS Keep-Alive 白名单**：自动豁免 Doze 电池优化、设置 AppOps（`RUN_IN_BACKGROUND` / `RUN_ANY_IN_BACKGROUND` / `WAKE_LOCK` / `START_FOREGROUND`，Android 13–16 附加 `ACCESS_RESTRICTED_SETTINGS`，Android 15–16 附加 `RECEIVE_SENSITIVE_NOTIFICATIONS`）、调整 Standby Bucket 并豁免应用休眠；在 ColorOS / Realme UI / OxygenOS 上通过 `RootOemBridge` 注册官方 `hans_airview_keep_alive`、清除 `/data/system/doze_wl_invalid.xml` 失效白名单陷阱并同步 `allow_prohibit_app.xml` / `background_protect_list` / `StartupProvider`，防止拔电熄屏及深度 Doze 下被 HANS / OFreezer 冻结或断网（关闭总开关时通过 `disableAndClean` 自动撤销）
 >   - **进程防杀与 cgroup v2 祖先解冻**：设置 `oom_score_adj`（默认 `-900`）保护主进程与 `:bg` 进程，检测 `cgroup.events` 并沿 cgroup v2 祖先链（如 `/sys/fs/cgroup/apps/uid_<uid>/cgroup.freeze`）自上而下解冻与 `SIGCONT` 恢复
 >   - **直连 WakeLock 转发管线（`SendDispatcher`）**：即时短信、通话与应用通知转发直接在主进程 `Dispatchers.IO` 上持 `PARTIAL_WAKE_LOCK` 与 `goAsync()` 防 ANR 保护执行，绕开容易在深度 Doze / HANS `proxyJobs` 下被延迟的 WorkManager `:bg` 队列（保留 WorkManager 作为延迟重试与异常兜底）
->   - **独立 Root 看门狗守护进程**：通过 `su` 启动脱离应用进程的 POSIX shell 守护循环（原子锁 + PID 文件 + 停止标志，防重复实例），定时巡检并刷新 `oom_score_adj`、解冻状态与 HANS Keep-Alive，即使遭遇 `am force-stop` 也能携带 `-f 0x00000020`（`FLAG_INCLUDE_STOPPED_PACKAGES`）以 `-a START` 自动拉起 `ForegroundService` 并重新授予 `NotificationService` 监听权限；支持 Direct Boot 设备加密存储
->   - **设置页控制与实时诊断**：在 `通用设置 -> 保活设置` 提供总开关、分项子开关、巡检间隔（10–300 秒）、实时状态诊断（Root 授权 / 看门狗 PID / `oom_score_adj` / Doze 与失效白名单陷阱检测 / 冻结状态 / ColorOS 后台白名单与 HANS Keep-Alive 状态 / 最近任务隐藏提示）以及「立即应用 / 刷新状态」操作
+>   - **独立 Root 看门狗守护进程**：通过 `su` 启动脱离应用进程的 POSIX shell 守护循环（原子锁 + PID 文件 + 停止标志，防重复实例），定时巡检并刷新 `oom_score_adj`、解冻状态与 HANS Keep-Alive，即使遭遇 `am force-stop` 也能携带 `-f 0x00000020`（`FLAG_INCLUDE_STOPPED_PACKAGES`）以 `-a START` 自动拉起 `ForegroundService`；巡检 `NotificationService` 时先校验 `enabled_notification_listeners` 与绑定状态（`hasBound=true`），仅在缺失或解绑时重新授权，避免周期性断开重连抖动；支持 Direct Boot 设备加密存储
+>   - **设置页控制与实时诊断**：在 `通用设置 -> 保活设置` 提供总开关、分项子开关（含 ColorOS / Realme UI / OxygenOS 可选关闭「睡眠待机优化」`deepsleep_switch_state` 子开关，关闭后自动还原原值）、巡检间隔（10–300 秒）、实时状态诊断（Root 授权 / 看门狗 PID / `oom_score_adj` / Doze 与失效白名单陷阱检测 / 冻结状态 / ColorOS 后台白名单与 HANS Keep-Alive 状态 / 睡眠待机断网风险告警 / 最近任务隐藏提示）以及「立即应用 / 刷新状态」操作
 
 ---
 

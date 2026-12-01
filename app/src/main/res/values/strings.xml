@@ -1296,6 +1296,7 @@
     <string name="root_keep_alive_oom_adj">进程优先级保护 (oom_score_adj) 与防冻结解冻</string>
     <string name="root_keep_alive_watchdog">独立 Root 守护进程（进程被杀自动拉起）</string>
     <string name="root_keep_alive_notif_listener">自动恢复通知监听权限（需开启转发应用通知）</string>
+    <string name="root_keep_alive_disable_oem_deepsleep">关闭睡眠待机优化（防夜间断网，关闭后恢复原值）</string>
     <string name="root_watchdog_interval">巡检间隔</string>
     <string name="root_keep_alive_status_title">实时保活状态</string>
     <string name="root_status_access">Root 权限：%s</string>
@@ -1303,6 +1304,9 @@
     <string name="root_status_oom">进程权重 (oom_score_adj)：%s</string>
     <string name="root_status_doze">Doze / 冻结状态：%s</string>
     <string name="root_status_oem">厂商保活 (ColorOS/Realme)：%s</string>
+    <string name="root_status_oem_deepsleep">睡眠待机优化：%s</string>
+    <string name="root_status_oem_deepsleep_cut_warn">已开启（夜间将自动断网，建议勾选上方关闭或前往系统电池设置关闭）</string>
+    <string name="root_status_oem_deepsleep_safe">已关闭（夜间保持联网）</string>
     <string name="root_status_oem_whitelisted">已允许完全后台行为</string>
     <string name="root_status_oem_restricted">未放行（可能被 HANS 冻结）</string>
     <string name="root_status_oem_bg_allowed">后台白名单已放行</string>

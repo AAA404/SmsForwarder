@@ -104,6 +104,9 @@ class SettingUtils private constructor() {
         //Root保活——自动恢复通知监听权限
         var enableRootNotifListener: Boolean by SharedPreference(SP_ROOT_KEEP_ALIVE_NOTIF_LISTENER, true)
 
+        //Root保活——关闭 ColorOS/Realme 睡眠待机优化（防夜间断网，默认关闭，取消勾选或关闭总开关后恢复原值）
+        var enableRootDisableOemDeepSleep: Boolean by SharedPreference(SP_ROOT_KEEP_ALIVE_DISABLE_OEM_DEEP_SLEEP, false)
+
         //Root守护进程巡检间隔（秒）
         var rootWatchdogInterval: Int by SharedPreference(
             SP_ROOT_WATCHDOG_INTERVAL,
@@ -119,6 +122,7 @@ class SettingUtils private constructor() {
                 enableUnfreeze = enableRootOomAdj,
                 enableWatchdog = enableRootWatchdog,
                 enableNotificationListenerGuard = enableRootNotifListener && enableAppNotify,
+                enableDisableOemDeepSleep = enableRootDisableOemDeepSleep,
                 watchdogIntervalSeconds = rootWatchdogInterval
             )
         }

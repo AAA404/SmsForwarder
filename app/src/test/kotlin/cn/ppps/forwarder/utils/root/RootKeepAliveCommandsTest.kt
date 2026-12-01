@@ -15,6 +15,7 @@ class RootKeepAliveCommandsTest {
     private val fgService = "cn.ppps.forwarder/cn.ppps.forwarder.service.ForegroundService"
     private val shortFgService = "cn.ppps.forwarder/.service.ForegroundService"
     private val notifService = "cn.ppps.forwarder/cn.ppps.forwarder.service.NotificationService"
+    private val shortNotifService = "cn.ppps.forwarder/.service.NotificationService"
     private val workDir = "/data/user_de/0/cn.ppps.forwarder/files/root_keepalive"
 
     @Test
@@ -290,6 +291,12 @@ class RootKeepAliveCommandsTest {
         assertTrue(script.contains("[ -d \"\$WORK_DIR\" ] || break"))
         assertTrue(script.contains("trap 'cleanup' TERM INT HUP"))
         assertTrue(script.contains("am start-foreground-service --user \"\$USER_ID\" -n \"\$SERVICE_COMP\" -a \"\$ACTION_START\" -f 0x00000020"))
+        assertTrue(script.contains("SHORT_NOTIF_COMP='$shortNotifService'"))
+        assertTrue(script.contains("enabled_notification_listeners"))
+        assertTrue(script.contains("dumpsys activity services \"\$SHORT_NOTIF_COMP\""))
+        assertTrue(script.contains("hasBound=true"))
+        assertTrue(script.contains("ensure_notif_listener 1"))
+        assertTrue(script.contains("ensure_notif_listener 0"))
         assertTrue(script.contains("cmd notification allow_listener \"\$NOTIF_COMP\""))
         assertTrue(script.contains("/oom_score_adj"))
         assertTrue(script.contains("thaw_cgroup_v2_ancestors"))
@@ -344,10 +351,34 @@ class RootKeepAliveCommandsTest {
             config = RootKeepAliveConfig(enabled = true),
             alsoStartForegroundService = true
         )
+        val applyDeepSleepScript = RootKeepAliveCommands.buildBatchedApplyScript(
+            packageName = pkg,
+            userId = 0,
+            appUid = 10234,
+            sdkInt = 36,
+            workDir = workDir,
+            config = RootKeepAliveConfig(enabled = true, enableDisableOemDeepSleep = true),
+            alsoStartForegroundService = false
+        )
+        val applyDeepSleepMultiUser = RootKeepAliveCommands.buildBatchedApplyScript(
+            packageName = pkg,
+            userId = 10,
+            appUid = 1010234,
+            sdkInt = 36,
+            workDir = workDir,
+            config = RootKeepAliveConfig(enabled = true, enableDisableOemDeepSleep = true),
+            alsoStartForegroundService = false
+        )
         val stopScript = RootKeepAliveCommands.buildStopWatchdogCommand(workDir)
         val disableScript = RootKeepAliveCommands.buildDisableAndCleanScript(
             packageName = pkg,
             userId = 0,
+            workDir = workDir,
+            removeOemWhitelist = true
+        )
+        val disableMultiUserScript = RootKeepAliveCommands.buildDisableAndCleanScript(
+            packageName = pkg,
+            userId = 10,
             workDir = workDir,
             removeOemWhitelist = true
         )
@@ -359,16 +390,368 @@ class RootKeepAliveCommandsTest {
             workDir = workDir,
             appUid = 10303
         )
+        val statusMultiUserScript = RootKeepAliveCommands.buildStatusQueryScript(
+            packageName = pkg,
+            userId = 10,
+            appPid = 1234,
+            sdkInt = 36,
+            workDir = workDir,
+            appUid = 1010303
+        )
         val oemScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, 0, workDir)
         val oemKaScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, 0, workDir)
 
         assertShSyntaxValid("watchdog.sh", watchdogScript)
         assertShSyntaxValid("apply.sh", applyScript)
+        assertShSyntaxValid("apply_deepsleep.sh", applyDeepSleepScript)
+        assertShSyntaxValid("apply_deepsleep_u10.sh", applyDeepSleepMultiUser)
         assertShSyntaxValid("stop.sh", stopScript)
         assertShSyntaxValid("disable.sh", disableScript)
+        assertShSyntaxValid("disable_u10.sh", disableMultiUserScript)
         assertShSyntaxValid("status.sh", statusScript)
+        assertShSyntaxValid("status_u10.sh", statusMultiUserScript)
         assertShSyntaxValid("oem.sh", oemScript)
         assertShSyntaxValid("oem_ka.sh", oemKaScript)
+    }
+
+    @Test
+    fun ensureNotifListener_skipsRebindWhenEnabledAndBoundAndRebindsWhenMissingUnboundOrForced() {
+        val shBinary = File("/bin/sh")
+        assumeTrue("Skipping /bin/sh runtime check because /bin/sh is not available", shBinary.exists() && shBinary.canExecute())
+
+        val watchdogScript = RootKeepAliveCommands.buildWatchdogScript(
+            WatchdogScriptSpec(
+                packageName = pkg,
+                userId = 0,
+                appUid = 10303,
+                sdkInt = 36,
+                workDir = workDir,
+                foregroundServiceComponent = fgService,
+                shortForegroundServiceComponent = shortFgService,
+                startAction = "START",
+                notificationServiceComponent = notifService,
+                shortNotificationServiceComponent = shortNotifService
+            )
+        )
+        val fnStart = watchdogScript.indexOf("ensure_notif_listener() {")
+        val fnEnd = watchdogScript.indexOf("\nTICK=0", fnStart)
+        assertTrue("ensure_notif_listener function must exist", fnStart >= 0 && fnEnd > fnStart)
+        val ensureFn = watchdogScript.substring(fnStart, fnEnd)
+
+        val mockRoot = File.createTempFile("smsf_nl_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val binDir = File(mockRoot, "bin").apply { mkdirs() }
+            val cmdLog = File(mockRoot, "cmd.log")
+            val nlStateFile = File(mockRoot, "nl_setting.txt")
+            val svcStateFile = File(mockRoot, "svc_dump.txt")
+
+            File(binDir, "settings").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    cat '${nlStateFile.absolutePath}'
+                    """.trimIndent() + "\n"
+                )
+                setExecutable(true)
+            }
+            File(binDir, "dumpsys").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    cat '${svcStateFile.absolutePath}'
+                    """.trimIndent() + "\n"
+                )
+                setExecutable(true)
+            }
+            File(binDir, "cmd").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    echo "$*" >> '${cmdLog.absolutePath}'
+                    """.trimIndent() + "\n"
+                )
+                setExecutable(true)
+            }
+
+            fun invokeEnsure(forceArg: String): List<String> {
+                cmdLog.writeText("")
+                val script = """
+                    PATH='${binDir.absolutePath}':"${'$'}PATH"
+                    USER_ID=0
+                    SDK_INT=36
+                    ENABLE_NOTIF_LISTENER=1
+                    NOTIF_COMP='$notifService'
+                    SHORT_NOTIF_COMP='$shortNotifService'
+                    $ensureFn
+                    ensure_notif_listener $forceArg
+                """.trimIndent()
+                runSh(script)
+                return cmdLog.readLines().filter { it.isNotBlank() }
+            }
+
+            val boundDump = """
+                * ServiceRecord{5e5ba53 u0 $shortNotifService c:android}
+                  app=ProcessRecord{e8a19d6 19931:cn.ppps.forwarder/u0a303}
+                  requested=true received=true hasBound=true doRebind=false
+            """.trimIndent() + "\n"
+
+            // 1. Enabled (full component) + bound + FORCE=0 -> MUST NOT call allow_listener
+            nlStateFile.writeText("$notifService\n")
+            svcStateFile.writeText(boundDump)
+            assertTrue("Expected skip when full component enabled+bound", invokeEnsure("0").isEmpty())
+
+            // 2. Enabled (short component in colon list) + bound + FORCE=0 -> MUST NOT call allow_listener
+            nlStateFile.writeText("com.other/.Listener:$shortNotifService:com.another/.Svc\n")
+            svcStateFile.writeText(boundDump)
+            assertTrue("Expected skip when short component enabled+bound", invokeEnsure("0").isEmpty())
+
+            // 3. Prefix-only match (not exact colon token) + bound + FORCE=0 -> MUST call allow_listener
+            nlStateFile.writeText("${notifService}Extra\n")
+            svcStateFile.writeText(boundDump)
+            val prefixCalls = invokeEnsure("0")
+            assertEquals(1, prefixCalls.size)
+            assertEquals("notification allow_listener $notifService", prefixCalls.single())
+
+            // 4. Missing from enabled_notification_listeners (null) + FORCE=0 -> MUST call allow_listener
+            nlStateFile.writeText("null\n")
+            svcStateFile.writeText(boundDump)
+            val missingCalls = invokeEnsure("0")
+            assertEquals(1, missingCalls.size)
+            assertEquals("notification allow_listener $notifService", missingCalls.single())
+
+            // 5. Enabled, but unbound (hasBound=false) + FORCE=0 -> MUST call allow_listener
+            nlStateFile.writeText("$notifService\n")
+            svcStateFile.writeText(
+                """
+                * ServiceRecord{5e5ba53 u0 $shortNotifService c:android}
+                  app=ProcessRecord{e8a19d6 19931:cn.ppps.forwarder/u0a303}
+                  requested=true received=true hasBound=false doRebind=false
+                """.trimIndent() + "\n"
+            )
+            val unboundCalls = invokeEnsure("0")
+            assertEquals(1, unboundCalls.size)
+            assertEquals("notification allow_listener $notifService", unboundCalls.single())
+
+            // 6. Enabled, but no ProcessRecord (app=null / nothing) + FORCE=0 -> MUST call allow_listener
+            nlStateFile.writeText("$notifService\n")
+            svcStateFile.writeText("(nothing)\n")
+            val noProcCalls = invokeEnsure("0")
+            assertEquals(1, noProcCalls.size)
+            assertEquals("notification allow_listener $notifService", noProcCalls.single())
+
+            // 7. Enabled + bound + FORCE=1 (after RESTARTED=1) -> MUST call allow_listener
+            nlStateFile.writeText("$notifService\n")
+            svcStateFile.writeText(boundDump)
+            val forcedCalls = invokeEnsure("1")
+            assertEquals(1, forcedCalls.size)
+            assertEquals("notification allow_listener $notifService", forcedCalls.single())
+        } finally {
+            mockRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun oemDeepSleepScript_disablesRestoresIdempotentlyAndRespectsOplusGuard() {
+        val shBinary = File("/bin/sh")
+        assumeTrue("Skipping /bin/sh runtime check because /bin/sh is not available", shBinary.exists() && shBinary.canExecute())
+
+        val mockRoot = File.createTempFile("smsf_ds_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val binDir = File(mockRoot, "bin").apply { mkdirs() }
+            val mockWorkDir = File(mockRoot, "work").apply { mkdirs() }
+            val pmStateFile = File(mockRoot, "pm_oplus.txt")
+            val dsValueFile = File(mockRoot, "ds_value.txt")
+            val settingsLog = File(mockRoot, "settings.log")
+
+            File(binDir, "pm").apply {
+                val pmStatePath = pmStateFile.absolutePath
+                writeText(
+                    buildString {
+                        appendLine("#!/bin/sh")
+                        appendLine("if [ \"\$1\" = \"path\" ] && [ \"\$2\" = \"com.oplus.battery\" ]; then")
+                        appendLine("    VAL=\$(cat '$pmStatePath' 2>/dev/null)")
+                        appendLine("    if [ -n \"\$VAL\" ]; then")
+                        appendLine("        printf '%s\\n' \"\$VAL\"")
+                        appendLine("        exit 0")
+                        appendLine("    fi")
+                        appendLine("    exit 1")
+                        appendLine("fi")
+                        appendLine("exit 1")
+                    }
+                )
+                setExecutable(true)
+            }
+            File(binDir, "settings").apply {
+                val logPath = settingsLog.absolutePath
+                val dsValPath = dsValueFile.absolutePath
+                writeText(
+                    buildString {
+                        appendLine("#!/bin/sh")
+                        appendLine("echo \"\$*\" >> '$logPath'")
+                        appendLine("if [ \"\$1\" = \"--user\" ]; then")
+                        appendLine("    shift 2")
+                        appendLine("fi")
+                        appendLine("ACTION=\"\$1\"")
+                        appendLine("NS=\"\$2\"")
+                        appendLine("KEY=\"\$3\"")
+                        appendLine("VAL=\"\$4\"")
+                        appendLine("if [ \"\$NS\" = \"secure\" ] && [ \"\$KEY\" = \"deepsleep_switch_state\" ]; then")
+                        appendLine("    case \"\$ACTION\" in")
+                        appendLine("        get)")
+                        appendLine("            if [ -f '$dsValPath' ]; then")
+                        appendLine("                cat '$dsValPath'")
+                        appendLine("            else")
+                        appendLine("                echo \"null\"")
+                        appendLine("            fi")
+                        appendLine("            exit 0")
+                        appendLine("            ;;")
+                        appendLine("        put)")
+                        appendLine("            printf '%s\\n' \"\$VAL\" > '$dsValPath'")
+                        appendLine("            exit 0")
+                        appendLine("            ;;")
+                        appendLine("        delete)")
+                        appendLine("            rm -f '$dsValPath'")
+                        appendLine("            exit 0")
+                        appendLine("            ;;")
+                        appendLine("    esac")
+                        appendLine("fi")
+                        appendLine("exit 0")
+                    }
+                )
+                setExecutable(true)
+            }
+
+            fun extractApplyDeepSleepBlock(enableDisable: Boolean): String {
+                val script = RootKeepAliveCommands.buildBatchedApplyScript(
+                    packageName = pkg,
+                    userId = 0,
+                    appUid = 10303,
+                    sdkInt = 36,
+                    workDir = mockWorkDir.absolutePath,
+                    config = RootKeepAliveConfig(
+                        enabled = true,
+                        enableDozeAndAppOps = false,
+                        enableOomScoreAdj = false,
+                        enableUnfreeze = false,
+                        enableWatchdog = false,
+                        enableNotificationListenerGuard = false,
+                        enableDisableOemDeepSleep = enableDisable
+                    )
+                )
+                val stopMarker = script.indexOf("WORK_DIR=")
+                assertTrue(stopMarker > 0)
+                return script.substring(0, stopMarker)
+            }
+
+            fun extractDisableDeepSleepBlock(): String {
+                val script = RootKeepAliveCommands.buildDisableAndCleanScript(
+                    packageName = pkg,
+                    userId = 0,
+                    workDir = mockWorkDir.absolutePath,
+                    removeOemWhitelist = false
+                )
+                val start = script.indexOf("DS_PREV_FILE=")
+                assertTrue(start >= 0)
+                return script.substring(start)
+            }
+
+            fun extractStatusDeepSleepBlock(): String {
+                val script = RootKeepAliveCommands.buildStatusQueryScript(
+                    packageName = pkg,
+                    userId = 0,
+                    appPid = 0,
+                    sdkInt = 36,
+                    workDir = mockWorkDir.absolutePath,
+                    appUid = 10303
+                )
+                val start = script.indexOf("if [ -n \"\$(pm path com.oplus.battery")
+                val end = script.indexOf("if [ -d /data/oplus/os/battery", start)
+                assertTrue(start >= 0 && end > start)
+                return script.substring(start, end)
+            }
+
+            fun runWithMockPath(snippet: String): String {
+                return runSh("PATH='${binDir.absolutePath}':\"${'$'}PATH\"\n$snippet")
+            }
+
+            val prevFile = File(mockWorkDir, RootKeepAliveConstants.OEM_DEEPSLEEP_PREV_FILE)
+
+            // --- Scenario 1: OPlus ROM with unset (null) deepsleep_switch_state ---
+            pmStateFile.writeText("package:/system_ext/app/Battery/Battery.apk\n")
+            dsValueFile.delete()
+            settingsLog.writeText("")
+
+            assertTrue(runWithMockPath(extractStatusDeepSleepBlock()).contains("SMSF_OEM_DEEPSLEEP_CUT=1"))
+
+            // Apply with opt-in OFF first -> untouched (no prev file, no settings write)
+            settingsLog.writeText("")
+            runWithMockPath(extractApplyDeepSleepBlock(enableDisable = false))
+            assertFalse(prevFile.exists())
+            assertTrue(settingsLog.readText().isBlank())
+
+            // Apply with opt-in ON -> records "null", sets 0, emits sentinel=1
+            val outOn = runWithMockPath(extractApplyDeepSleepBlock(enableDisable = true))
+            assertTrue(outOn.contains("SMSF_APPLY_OEM_DEEPSLEEP=1"))
+            assertTrue(prevFile.exists())
+            assertEquals("null", prevFile.readText().trim())
+            assertEquals("0", dsValueFile.readText().trim())
+            assertTrue(runWithMockPath(extractStatusDeepSleepBlock()).contains("SMSF_OEM_DEEPSLEEP_CUT=0"))
+
+            // Idempotent re-apply -> does NOT overwrite prevFile with "0"
+            runWithMockPath(extractApplyDeepSleepBlock(enableDisable = true))
+            assertEquals("null", prevFile.readText().trim())
+            assertEquals("0", dsValueFile.readText().trim())
+
+            // Sub-toggle OFF -> deletes setting (restores unset/null) and removes prevFile
+            settingsLog.writeText("")
+            runWithMockPath(extractApplyDeepSleepBlock(enableDisable = false))
+            assertFalse(prevFile.exists())
+            assertFalse(dsValueFile.exists())
+            assertTrue(settingsLog.readText().contains("delete secure deepsleep_switch_state"))
+            assertTrue(runWithMockPath(extractStatusDeepSleepBlock()).contains("SMSF_OEM_DEEPSLEEP_CUT=1"))
+
+            // --- Scenario 2: OPlus ROM with explicit "1" -> master disableAndClean restores "1" ---
+            dsValueFile.writeText("1\n")
+            runWithMockPath(extractApplyDeepSleepBlock(enableDisable = true))
+            assertEquals("1", prevFile.readText().trim())
+            assertEquals("0", dsValueFile.readText().trim())
+
+            settingsLog.writeText("")
+            runWithMockPath(extractDisableDeepSleepBlock())
+            assertFalse(prevFile.exists())
+            assertEquals("1", dsValueFile.readText().trim())
+            assertTrue(settingsLog.readText().contains("put secure deepsleep_switch_state 1"))
+
+            // --- Scenario 3: OPlus ROM where user already had "0" -> restore leaves "0" untouched ---
+            dsValueFile.writeText("0\n")
+            runWithMockPath(extractApplyDeepSleepBlock(enableDisable = true))
+            assertEquals("0", prevFile.readText().trim())
+
+            settingsLog.writeText("")
+            runWithMockPath(extractDisableDeepSleepBlock())
+            assertFalse(prevFile.exists())
+            assertEquals("0", dsValueFile.readText().trim())
+            assertTrue("Expected zero settings writes when restoring prior '0', got:\n${settingsLog.readText()}", settingsLog.readText().isBlank())
+
+            // --- Scenario 4: Non-OPlus ROM (pm path empty) -> completely skipped ---
+            pmStateFile.writeText("")
+            dsValueFile.delete()
+            settingsLog.writeText("")
+            val nonOplusApplyOut = runWithMockPath(extractApplyDeepSleepBlock(enableDisable = true))
+            assertFalse(nonOplusApplyOut.contains("SMSF_APPLY_OEM_DEEPSLEEP"))
+            assertFalse(prevFile.exists())
+            assertTrue(settingsLog.readText().isBlank())
+            val nonOplusStatusOut = runWithMockPath(extractStatusDeepSleepBlock())
+            assertFalse(nonOplusStatusOut.contains("SMSF_OEM_DEEPSLEEP_CUT"))
+        } finally {
+            mockRoot.deleteRecursively()
+        }
     }
 
     @Test
@@ -473,6 +856,7 @@ class RootKeepAliveCommandsTest {
             SMSF_OEM_OPLUS_BG=1
             SMSF_OEM_HANS_KA=1
             SMSF_OEM_INVALID_DOZE=0
+            SMSF_OEM_DEEPSLEEP_CUT=0
         """.trimIndent()
 
         val status = RootKeepAliveCommands.parseStatusOutput(
@@ -496,6 +880,7 @@ class RootKeepAliveCommandsTest {
         assertEquals(true, status.oemWhitelistActive)
         assertEquals(true, status.oemHansKeepAliveActive)
         assertEquals(false, status.inInvalidDozeWhitelist)
+        assertEquals(false, status.oemDeepSleepNetworkCut)
         assertEquals(9999L, status.checkedAtMs)
         assertNull(status.detailMessage)
     }
@@ -521,6 +906,7 @@ class RootKeepAliveCommandsTest {
         assertNull(denied.oemWhitelistActive)
         assertNull(denied.oemHansKeepAliveActive)
         assertNull(denied.inInvalidDozeWhitelist)
+        assertNull(denied.oemDeepSleepNetworkCut)
         assertEquals("Permission denied", denied.detailMessage)
 
         val frozen = RootKeepAliveCommands.parseStatusOutput(
@@ -537,6 +923,7 @@ class RootKeepAliveCommandsTest {
                 SMSF_OEM_OPLUS_BG=0
                 SMSF_OEM_HANS_KA=0
                 SMSF_OEM_INVALID_DOZE=1
+                SMSF_OEM_DEEPSLEEP_CUT=1
                 """.trimIndent(),
                 ""
             ),
@@ -553,6 +940,7 @@ class RootKeepAliveCommandsTest {
         assertEquals(false, frozen.oemWhitelistActive)
         assertEquals(false, frozen.oemHansKeepAliveActive)
         assertEquals(true, frozen.inInvalidDozeWhitelist)
+        assertEquals(true, frozen.oemDeepSleepNetworkCut)
 
         // Non-OPlus ROM omits OEM sentinels -> OEM fields remain null
         val nonOplus = RootKeepAliveCommands.parseStatusOutput(
@@ -562,6 +950,7 @@ class RootKeepAliveCommandsTest {
         assertNull(nonOplus.oemWhitelistActive)
         assertNull(nonOplus.oemHansKeepAliveActive)
         assertNull(nonOplus.inInvalidDozeWhitelist)
+        assertNull(nonOplus.oemDeepSleepNetworkCut)
     }
 
     private fun runSh(script: String): String {

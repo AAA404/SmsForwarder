@@ -334,6 +334,10 @@ class RootKeepAliveManager(
                     env.packageName,
                     config.notificationServiceClass
                 ),
+                shortNotificationServiceComponent = RootKeepAliveCommands.buildShortComponentName(
+                    env.packageName,
+                    config.notificationServiceClass
+                ),
                 intervalSeconds = config.clampedWatchdogIntervalSeconds,
                 enableOomScoreAdj = config.enableOomScoreAdj,
                 oomScoreAdj = config.clampedOomScoreAdj,
@@ -394,6 +398,8 @@ class RootKeepAliveManager(
         val appliedOemHansKeepAlive = sentinels[RootKeepAliveCommands.SENTINEL_OEM_HANS_KA] == "1"
         val appliedOemExemption = sentinels[RootKeepAliveCommands.SENTINEL_OEM_OPLUS_ALLOW] == "1" ||
             appliedOemHansKeepAlive
+        val appliedOemDeepSleepDisable =
+            sentinels[RootKeepAliveCommands.SENTINEL_APPLY_OEM_DEEPSLEEP] == "1"
         val wdStarted = config.enableWatchdog &&
             sentinels[RootKeepAliveCommands.SENTINEL_APPLY_WD_START] == "1"
         val wdStopped = !config.enableWatchdog &&
@@ -413,6 +419,7 @@ class RootKeepAliveManager(
             appliedDozeAndAppOps = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_DOZE] == "1",
             appliedOemExemption = appliedOemExemption,
             appliedOemHansKeepAlive = appliedOemHansKeepAlive,
+            appliedOemDeepSleepDisable = appliedOemDeepSleepDisable,
             appliedOomScoreAdj = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_OOM] == "1",
             appliedNotificationListener = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_NOTIF] == "1",
             watchdogStarted = wdStarted,
@@ -432,8 +439,9 @@ class RootKeepAliveManager(
             'I',
             TAG,
             "Root keep-alive applied: doze=${report.appliedDozeAndAppOps}, oem=${report.appliedOemExemption}, " +
-                "hansKa=${report.appliedOemHansKeepAlive}, oom=${report.appliedOomScoreAdj}, " +
-                "notif=${report.appliedNotificationListener}, wdStarted=${report.watchdogStarted}"
+                "hansKa=${report.appliedOemHansKeepAlive}, oemDeepSleep=${report.appliedOemDeepSleepDisable}, " +
+                "oom=${report.appliedOomScoreAdj}, notif=${report.appliedNotificationListener}, " +
+                "wdStarted=${report.watchdogStarted}"
         )
         return report
     }
