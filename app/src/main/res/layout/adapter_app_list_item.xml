@@ -1,30 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.xuexiang.xui.widget.layout.XUIFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/card_view"
-    style="@style/XUILayout"
+    style="@style/Widget.SmsF.Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="@dimen/config_margin_5dp"
-    android:layout_marginTop="@dimen/config_margin_5dp"
-    android:layout_marginEnd="@dimen/config_margin_5dp"
-    android:padding="@dimen/config_padding_5dp">
+    android:layout_marginStart="@dimen/spacing_screen"
+    android:layout_marginEnd="@dimen/spacing_screen"
+    android:layout_marginBottom="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="12dp">
 
-        <ImageView
-            android:id="@+id/iv_app_icon"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/appicon" />
+        <FrameLayout
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_inner_block">
+
+            <ImageView
+                android:id="@+id/iv_app_icon"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/appicon"
+                android:scaleType="fitCenter" />
+
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dip"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -32,38 +45,61 @@
                 android:id="@+id/tv_app_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp" />
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/md_on_surface"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="微信" />
 
             <TextView
                 android:id="@+id/tv_pkg_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp" />
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/md_on_surface_variant"
+                android:textSize="12sp"
+                android:typeface="monospace"
+                tools:text="com.tencent.mm" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/tv_ver_name"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1" />
-
-                <!--<TextView
-                    android:id="@+id/tv_ver_code"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1" />-->
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_badge"
+                    android:backgroundTint="@color/md_surface_inner_block"
+                    android:paddingStart="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="@color/md_on_surface_variant"
+                    android:textSize="11sp"
+                    tools:text="VER. 8.0.50" />
 
                 <TextView
                     android:id="@+id/tv_uid"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="end|bottom" />
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_pill_badge"
+                    android:backgroundTint="@color/md_surface_inner_block"
+                    android:fontFeatureSettings="tnum"
+                    android:paddingStart="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="@color/md_on_surface_variant"
+                    android:textSize="11sp"
+                    tools:text="UID. 10248" />
 
             </LinearLayout>
 
@@ -71,4 +107,4 @@
 
     </LinearLayout>
 
-</com.xuexiang.xui.widget.layout.XUIFrameLayout>
+</com.google.android.material.card.MaterialCardView>

@@ -150,93 +150,24 @@
             android:value="true" />
 
         <activity
-            android:name=".activity.SplashActivity"
+            android:name=".activity.MainActivity"
             android:configChanges="screenSize|keyboardHidden|orientation|keyboard"
-            android:excludeFromRecents="true"
             android:exported="true"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
-            android:taskAffinity=":splash"
-            android:theme="@style/AppTheme.Launch.App"
+            android:theme="@style/AppTheme"
             android:windowSoftInputMode="adjustPan|stateHidden"
-            tools:ignore="DiscouragedApi,TranslucentOrientation">
+            tools:ignore="DiscouragedApi">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".activity.MainActivity"
-            android:configChanges="screenSize|keyboardHidden|orientation|keyboard"
-            android:exported="true"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustPan|stateHidden"
-            tools:ignore="DiscouragedApi" />
-        <!--通用浏览器-->
-        <activity
-            android:name=".core.webview.AgentWebActivity"
-            android:configChanges="screenSize|keyboardHidden|orientation|keyboard"
-            android:exported="true"
-            android:hardwareAccelerated="true"
-            android:label="@string/app_browser_name"
-            android:theme="@style/AppTheme">
-            <!-- Scheme -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <action android:name="com.xuexiang.xui.applink" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-                <data android:scheme="about" />
-                <data android:scheme="javascript" />
-            </intent-filter>
-            <!-- AppLink -->
-            <intent-filter
-                android:autoVerify="true"
-                tools:targetApi="m">
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.BROWSABLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-                <data android:scheme="inline" />
-                <data android:mimeType="text/html" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="application/xhtml+xml" />
-                <data android:mimeType="application/vnd.wap.xhtml+xml" />
-                <!--   设置自己的applink   -->
-                <!--                <data-->
-                <!--                    android:host="xxx.com"-->
-                <!--                    android:scheme="http"/>-->
-                <!--                <data-->
-                <!--                    android:host="xxx.com"-->
-                <!--                    android:scheme="https"/>-->
-            </intent-filter>
-        </activity>
 
         <!--fragment的页面容器-->
         <activity
             android:name=".core.BaseActivity"
-            android:configChanges="screenSize|keyboardHidden|orientation|keyboard"
-            android:exported="true"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustPan|stateHidden"
-            tools:ignore="DiscouragedApi" />
-        <!-- Webview拦截提示弹窗-->
-        <activity
-            android:name=".core.webview.WebViewInterceptDialog"
-            android:exported="true"
-            android:screenOrientation="portrait"
-            android:theme="@style/DialogTheme"
-            tools:ignore="DiscouragedApi" />
-        <!-- applink的中转页面 -->
-        <activity
-            android:name=".core.XPageTransferActivity"
             android:configChanges="screenSize|keyboardHidden|orientation|keyboard"
             android:exported="true"
             android:screenOrientation="portrait"

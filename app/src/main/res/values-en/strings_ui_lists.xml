@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Logs -->
+    <string name="ui_logs_all">All</string>
+    <string name="ui_logs_sms">SMS</string>
+    <string name="ui_logs_call">Calls</string>
+    <string name="ui_logs_app">Apps</string>
+    <string name="ui_logs_cat_sms">SMS</string>
+    <string name="ui_logs_cat_call">Call</string>
+    <string name="ui_logs_cat_app">App</string>
+    <string name="ui_logs_filter_active">Filtered · Clear</string>
+    <string name="ui_logs_filter_title">Filter Logs</string>
+    <string name="ui_logs_keepalive_healthy">Root keep-alive active · OOM %1$d</string>
+    <string name="ui_logs_keepalive_healthy_hans">Root active · OOM %1$d · HANS OK</string>
+    <string name="ui_logs_keepalive_healthy_simple">Root keep-alive active · Watchdog running</string>
+    <string name="ui_logs_keepalive_warn_deepsleep">Attention · Sleep standby network cut risk</string>
+    <string name="ui_logs_keepalive_warn_frozen">Attention · Process is frozen</string>
+    <string name="ui_logs_keepalive_warn_watchdog">Attention · Root watchdog not running</string>
+    <string name="ui_logs_keepalive_error_denied">Root access denied · Tap to configure</string>
+    <string name="ui_logs_keepalive_fgs">Foreground service active · Tap to set up Root</string>
+    <string name="ui_logs_keepalive_stopped">Foreground service stopped · Tap to fix</string>
+    <string name="ui_logs_detail_title">Message &amp; Delivery Details</string>
+    <string name="ui_logs_copy_content">Copy Content</string>
+    <string name="ui_logs_copied">Message content copied</string>
+    <string name="ui_logs_delivery_section">Delivery Records (%1$d)</string>
+    <string name="ui_logs_no_delivery">No delivery records</string>
+    <string name="ui_logs_rematch">Rematch</string>
+    <string name="ui_logs_resend">Resend</string>
+    <string name="ui_logs_delete_item">Delete</string>
+    <string name="ui_logs_empty_title">No Forwarding Logs</string>
+    <string name="ui_logs_empty_subtitle">Matched SMS, calls, and app notifications will appear here</string>
+    <string name="ui_logs_empty_filtered_subtitle">No logs match the current filter</string>
+    <string name="ui_logs_clear_filter">Clear Filter</string>
+    <string name="ui_logs_response_empty">No response body</string>
+    <string name="ui_logs_action_filter">Filter</string>
+    <string name="ui_logs_action_clear">Clear Logs</string>
+
+    <!-- Rules & RulesEdit -->
+    <string name="ui_rules_new">New Rule</string>
+    <string name="ui_rules_if_badge">IF</string>
+    <string name="ui_rules_then_empty">No target sender</string>
+    <string name="ui_rules_badge_template">Custom Template</string>
+    <string name="ui_rules_badge_silent">Quiet Hours</string>
+    <string name="ui_rules_badge_regex">Regex</string>
+    <string name="ui_rules_logic_until_fail">Stop on Fail</string>
+    <string name="ui_rules_logic_until_success">Stop on Success</string>
+    <string name="ui_rules_empty_title">No Forwarding Rules</string>
+    <string name="ui_rules_empty_subtitle">Create a rule to forward SMS, calls, or app notifications</string>
+    <string name="ui_rules_enabled_toast">Rule enabled</string>
+    <string name="ui_rules_disabled_toast">Rule disabled</string>
+    <string name="ui_rules_section_basics">Basics</string>
+    <string name="ui_rules_section_if">Trigger Condition · IF</string>
+    <string name="ui_rules_section_then">Target Channels · THEN</string>
+    <string name="ui_rules_section_template">Template &amp; Live Preview</string>
+    <string name="ui_rules_section_advanced">Advanced (Regex &amp; Quiet Hours)</string>
+    <string name="ui_rules_template_follow_global">Following global template: %1$s</string>
+    <string name="ui_rules_template_presets_label">Quick Presets</string>
+    <string name="ui_rules_template_preview_title">Bark Notification Preview</string>
+    <string name="ui_rules_preview_collapsed">Collapsed</string>
+    <string name="ui_rules_preview_expanded">Expanded</string>
+    <string name="ui_rules_preview_just_now">now</string>
+    <string name="ui_rules_preview_otp_badge">OTP detected: %1$s (Bark auto-copy)</string>
+    <string name="ui_rules_template_tags_label">Tap to insert tags</string>
+    <string name="ui_rules_no_sender_hint">Select at least one target sender above</string>
+    <string name="ui_rules_silent_days_label">Active Days (none = every day)</string>
+
+    <!-- Senders -->
+    <string name="ui_senders_all">All</string>
+    <string name="ui_senders_enabled">Enabled</string>
+    <string name="ui_senders_disabled">Disabled</string>
+    <string name="ui_senders_add">Add Channel</string>
+    <string name="ui_senders_empty_title">No Forwarding Channels</string>
+    <string name="ui_senders_empty_subtitle">Add Bark, Telegram, Email, or Webhook channels to receive messages</string>
+    <string name="ui_senders_sheet_subtitle">Popular channels listed first; tap to configure</string>
+    <string name="ui_senders_enabled_toast">Channel enabled</string>
+    <string name="ui_senders_disabled_toast">Channel disabled</string>
+
+    <!-- Common Actions & Sub-pages -->
+    <string name="ui_action_edit">Edit</string>
+    <string name="ui_action_clone">Duplicate</string>
+    <string name="ui_action_delete">Delete</string>
+    <string name="ui_action_more">More options</string>
+    <string name="ui_apps_user">User Apps</string>
+    <string name="ui_apps_system">System Apps</string>
+    <string name="ui_apps_tap_to_copy">Tap any app card to copy its package name</string>
+    <string name="ui_apps_empty_title">No Apps Loaded</string>
+    <string name="ui_apps_empty_subtitle">Pull down or tap refresh to load installed apps</string>
+    <string name="ui_clone_title">Local Backup &amp; Restore</string>
+    <string name="ui_clone_subtitle">Export or import all rules, channels, and settings as a local JSON file</string>
+    <string name="ui_clone_export_desc">Save current config to local JSON</string>
+    <string name="ui_clone_import_desc">Restore config from local JSON</string>
+    <string name="ui_clone_guide_title">Instructions</string>
+</resources>

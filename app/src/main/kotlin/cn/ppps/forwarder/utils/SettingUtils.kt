@@ -160,6 +160,15 @@ class SettingUtils private constructor() {
         //自定义模板
         var smsTemplate: String by SharedPreference(SP_SMS_TEMPLATE, "")
 
+        //自定义标题模板（供支持标题的发送通道在未单独配置标题时继承，留空则退回 {{FROM}}）
+        var titleTemplate: String by SharedPreference(SP_TITLE_TEMPLATE, "")
+
+        //内置模板预设 ID（minimal_bark / otp_first / structured_card / ops_detail / custom / ""）
+        var templatePresetId: String by SharedPreference(SP_TEMPLATE_PRESET_ID, "")
+
+        //主题模式：0=跟随系统, 1=浅色, 2=深色
+        var themeMode: Int by SharedPreference(SP_THEME_MODE, THEME_MODE_SYSTEM)
+
         //是否调试模式
         var enableDebugMode: Boolean by SharedPreference(SP_DEBUG_MODE, false)
     }

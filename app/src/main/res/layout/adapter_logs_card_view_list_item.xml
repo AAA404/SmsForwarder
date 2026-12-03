@@ -1,24 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.xuexiang.xui.widget.layout.XUIFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/card_view"
-    style="@style/XUILayout"
+    style="@style/Widget.SmsF.Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="@dimen/config_margin_5dp"
-    android:layout_marginTop="@dimen/config_margin_5dp"
-    android:layout_marginEnd="@dimen/config_margin_5dp"
-    android:paddingStart="@dimen/config_padding_10dp"
-    android:paddingTop="@dimen/config_padding_5dp"
-    android:paddingEnd="@dimen/config_padding_10dp"
-    android:paddingBottom="@dimen/config_padding_5dp">
+    android:layout_marginStart="@dimen/spacing_screen"
+    android:layout_marginEnd="@dimen/spacing_screen"
+    android:layout_marginBottom="@dimen/spacing_card_gap"
+    android:clickable="true"
+    android:focusable="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        tools:ignore="DisableBaselineAlignment">
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp">
 
+        <!-- Row 1: Category Pill + Optional SIM Pill + Sender/App + Timestamp -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -26,52 +29,100 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tv_category_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_badge"
+                android:backgroundTint="@color/cat_sms_container"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="2dp"
+                android:text="@string/ui_logs_cat_sms"
+                android:textColor="@color/cat_sms_on"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_sim_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_pill_badge"
+                android:backgroundTint="@color/md_surface_inner_block"
+                android:paddingStart="7dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="2dp"
+                android:textColor="@color/md_on_surface_variant"
+                android:textSize="11sp"
+                android:visibility="gone"
+                tools:text="SIM1"
+                tools:visibility="visible" />
+
+            <TextView
                 android:id="@+id/tv_from"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1" />
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/md_on_surface"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="微信 · 李明" />
 
             <TextView
                 android:id="@+id/tv_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="5dp" />
-
-            <ImageView
-                android:id="@+id/iv_sim_image"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginStart="5dp"
-                tools:ignore="ContentDescription" />
+                android:layout_marginStart="8dp"
+                android:fontFeatureSettings="tnum"
+                android:textColor="@color/md_on_surface_variant"
+                android:textSize="12sp"
+                tools:text="09:41" />
 
         </LinearLayout>
 
+        <!-- Row 2: Concise 2-Line Body Preview -->
         <TextView
             android:id="@+id/tv_content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="start"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="8dp"
             android:ellipsize="end"
-            android:gravity="start"
-            android:maxEms="8"
-            android:maxLines="3"
-            android:textSize="@dimen/text_size_small" />
+            android:lineSpacingExtra="2dp"
+            android:maxLines="2"
+            android:textColor="@color/md_on_surface_variant"
+            android:textSize="14sp"
+            tools:text="【招商银行】您尾号8821储蓄卡验证码为 649208，5分钟内有效，请勿泄露。" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="3dp"
-            android:layout_marginBottom="3dp"
-            android:background="?attr/xui_config_color_separator_light" />
-
+        <!-- Row 3: Delivery Status Chips -->
         <LinearLayout
-            android:id="@+id/layout_Logs"
+            android:id="@+id/layout_logs_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal" />
+            android:orientation="vertical"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/md_outline_variant" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/layout_Logs"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="6dp"
+                app:chipSpacingVertical="6dp" />
+
+        </LinearLayout>
 
     </LinearLayout>
 
-</com.xuexiang.xui.widget.layout.XUIFrameLayout>
+</com.google.android.material.card.MaterialCardView>

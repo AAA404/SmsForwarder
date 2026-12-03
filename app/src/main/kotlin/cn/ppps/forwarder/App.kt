@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.MutableLiveData
 import androidx.multidex.MultiDex
 import androidx.work.Configuration
@@ -110,6 +111,18 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
 
         //是否需要在拼接字符串时添加空格
         var isNeedSpaceBetweenWords = false
+
+        /**
+         * 应用主题外观模式（0=跟随系统，1=浅色，2=深色）
+         */
+        fun applyThemeMode(mode: Int) {
+            val nightMode = when (mode) {
+                1 -> AppCompatDelegate.MODE_NIGHT_NO
+                2 -> AppCompatDelegate.MODE_NIGHT_YES
+                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            }
+            AppCompatDelegate.setDefaultNightMode(nightMode)
+        }
     }
 
     override fun attachBaseContext(base: Context) {
@@ -238,6 +251,8 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         Core.init(this)
         // 配置文件初始化
         SharedPreference.init(applicationContext)
+        // 应用日夜间主题模式
+        applyThemeMode(SettingUtils.themeMode)
         // X系列基础库初始化
         XBasicLibInit.init(this)
         // 初始化日志打印

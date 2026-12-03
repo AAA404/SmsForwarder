@@ -1,10 +1,14 @@
 package cn.ppps.forwarder.core
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.viewbinding.ViewBinding
+import cn.ppps.forwarder.R
 import com.hjq.language.MultiLanguages
 import cn.ppps.forwarder.utils.EVENT_TOAST_ERROR
 import cn.ppps.forwarder.utils.EVENT_TOAST_INFO
@@ -55,6 +59,7 @@ open class BaseActivity<Binding : ViewBinding?> : XPageActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         initStatusBarStyle()
         super.onCreate(savedInstanceState)
+        applySystemBarAppearance()
         registerSlideBack()
 
         //用于接收各种事件的吐司
@@ -83,9 +88,28 @@ open class BaseActivity<Binding : ViewBinding?> : XPageActivity() {
     }
 
     /**
+     * 底部导航栏背景色资源（主界面可覆写以匹配 BottomNavigationView 容器色）
+     */
+    protected open val navigationBarColorRes: Int
+        get() = R.color.md_surface
+
+    /**
      * 初始化状态栏的样式
      */
     protected open fun initStatusBarStyle() {}
+
+    /**
+     * 适配 Material 3 日夜间状态栏与导航栏底色及图标极性
+     */
+    protected open fun applySystemBarAppearance() {
+        val nightMask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val isLightMode = nightMask != Configuration.UI_MODE_NIGHT_YES
+        window.statusBarColor = ContextCompat.getColor(this, R.color.md_surface)
+        window.navigationBarColor = ContextCompat.getColor(this, navigationBarColorRes)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = isLightMode
+        controller.isAppearanceLightNavigationBars = isLightMode
+    }
 
     /**
      * 打开fragment

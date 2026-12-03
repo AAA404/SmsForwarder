@@ -45,6 +45,13 @@ interface MsgDao {
     @Query("SELECT count(*) FROM Msg where type=:type")
     fun count(type: String): Single<Int>
 
+    @Query("SELECT count(*) FROM Msg")
+    fun countAll(): Single<Int>
+
+    @Transaction
+    @Query("SELECT * FROM Msg ORDER BY id DESC")
+    fun pagingSourceAll(): PagingSource<Int, MsgAndLogs>
+
     @Transaction
     @Query("SELECT * FROM Msg WHERE type = :type ORDER BY id DESC")
     fun pagingSource(type: String): PagingSource<Int, MsgAndLogs>

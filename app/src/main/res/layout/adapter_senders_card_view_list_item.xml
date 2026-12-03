@@ -1,89 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.xuexiang.xui.widget.layout.XUIFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/card_view"
-    style="@style/XUILayout"
+    style="@style/Widget.SmsF.Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="@dimen/config_margin_5dp"
-    android:layout_marginTop="@dimen/config_margin_5dp"
-    android:layout_marginEnd="@dimen/config_margin_5dp"
-    android:padding="@dimen/config_padding_10dp">
+    android:layout_marginStart="@dimen/spacing_screen"
+    android:layout_marginEnd="@dimen/spacing_screen"
+    android:layout_marginBottom="@dimen/spacing_card_gap"
+    android:clickable="true"
+    android:focusable="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="14dp">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+        <!-- 44dp Tonal Icon Container -->
+        <FrameLayout
+            android:id="@+id/fl_sender_icon"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_inner_block">
 
             <ImageView
                 android:id="@+id/iv_image"
-                android:layout_width="@dimen/card_view_icon_size"
-                android:layout_height="@dimen/card_view_icon_size"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="center"
                 android:scaleType="fitCenter"
-                android:src="@drawable/icon_sms"
-                tools:ignore="ContentDescription,ImageContrastCheck" />
-
-            <ImageView
-                android:id="@+id/iv_status"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginStart="20dp"
-                android:layout_marginTop="-16dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_stop"
+                android:src="@drawable/icon_bark"
                 tools:ignore="ContentDescription" />
+
+        </FrameLayout>
+
+        <!-- Name + Channel Type Badge -->
+        <LinearLayout
+            android:id="@+id/ll_sender_info"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/md_on_surface"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="iPhone Bark 主力推送" />
+
+            <TextView
+                android:id="@+id/tv_type_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_pill_badge"
+                android:backgroundTint="@color/md_surface_inner_block"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="2dp"
+                android:textColor="@color/md_on_surface_variant"
+                android:textSize="11sp"
+                tools:text="Bark" />
 
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tv_name"
-            android:layout_width="0dp"
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_sender_enabled"
+            style="@style/Widget.SmsF.Switch"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:gravity="start"
-            android:maxEms="8"
-            android:maxLines="2" />
+            android:layout_marginStart="8dp" />
 
-        <ImageView
-            android:id="@+id/iv_copy"
-            android:layout_width="@dimen/card_view_image_size"
-            android:layout_height="@dimen/card_view_image_size"
-            android:padding="@dimen/card_view_image_padding"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_copy"
-            app:tint="@color/colorStart"
-            tools:ignore="ContentDescription,ImageContrastCheck" />
-
-        <ImageView
-            android:id="@+id/iv_edit"
-            android:layout_width="@dimen/card_view_image_size"
-            android:layout_height="@dimen/card_view_image_size"
-            android:padding="@dimen/card_view_image_padding"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_edit"
-            app:tint="@color/toast_info_color"
-            tools:ignore="ContentDescription,PrivateResource,ImageContrastCheck" />
-
-        <ImageView
-            android:id="@+id/iv_delete"
-            android:layout_width="@dimen/card_view_image_size"
-            android:layout_height="@dimen/card_view_image_size"
-            android:padding="@dimen/card_view_image_padding"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_delete"
-            app:tint="@color/toast_error_color"
-            tools:ignore="ContentDescription,PrivateResource" />
+        <ImageButton
+            android:id="@+id/btn_more"
+            android:layout_width="40dp"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/ui_action_more"
+            android:src="@drawable/ic_more_vert"
+            app:tint="@color/md_on_surface_variant" />
 
     </LinearLayout>
 
-</com.xuexiang.xui.widget.layout.XUIFrameLayout>
+</com.google.android.material.card.MaterialCardView>

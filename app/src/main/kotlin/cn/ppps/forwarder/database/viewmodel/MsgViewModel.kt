@@ -11,17 +11,20 @@ import cn.ppps.forwarder.database.dao.MsgDao
 import cn.ppps.forwarder.database.entity.MsgAndLogs
 import cn.ppps.forwarder.database.ext.ioThread
 import cn.ppps.forwarder.utils.Log
-import com.xuexiang.xutil.data.DateUtils
 import kotlinx.coroutines.flow.Flow
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 class MsgViewModel(private val dao: MsgDao) : ViewModel() {
-    private var type: String = "sms"
+    private var type: String = TYPE_ALL
     private var filter: MutableMap<String, Any> = mutableMapOf()
 
     fun setType(type: String): MsgViewModel {
         this.type = type
         return this
     }
+
+    fun getType(): String = type
 
     fun setFilter(filter: MutableMap<String, Any>): MsgViewModel {
         this.filter = filter
@@ -36,19 +39,20 @@ class MsgViewModel(private val dao: MsgDao) : ViewModel() {
         )
     ) {
         if (filter.isEmpty()) {
-            dao.pagingSource(type)
-        } else {
-            val sb = StringBuilder().apply {
-                append("SELECT * FROM Msg WHERE type = '$type'")
-                append(getOtherCondition())
-                append(" ORDER BY id DESC")
+            if (isAllType(type)) {
+                dao.pagingSourceAll()
+            } else {
+                dao.pagingSource(type)
             }
-
-            //Log.d("MsgViewModel", "sql: $sb")
-            val query = SimpleSQLiteQuery(sb.toString())
+        } else {
+            val query = buildFilteredQuery(
+                selectPrefix = "SELECT * FROM Msg",
+                type = type,
+                filter = filter,
+                orderBy = "ORDER BY id DESC"
+            )
             dao.pagingSource(query)
         }
-
     }.flow.cachedIn(viewModelScope)
 
     fun delete(id: Long) = ioThread {
@@ -56,46 +60,113 @@ class MsgViewModel(private val dao: MsgDao) : ViewModel() {
     }
 
     fun deleteAll() = ioThread {
-        val sb = StringBuilder().apply {
-            append("DELETE FROM Msg WHERE type = '$type'")
-            if (filter.isNotEmpty()) {
-                append(getOtherCondition())
-            }
+        if (isAllType(type) && filter.isEmpty()) {
+            dao.deleteAll()
+            return@ioThread
         }
-
-        Log.d("MsgViewModel", "sql: $sb")
-        val query = SimpleSQLiteQuery(sb.toString())
+        val query = buildFilteredQuery(
+            selectPrefix = "DELETE FROM Msg",
+            type = type,
+            filter = filter
+        )
+        Log.d("MsgViewModel", "sql: ${query.sql}")
         dao.deleteAll(query)
     }
 
-    private fun getOtherCondition(): String {
-        return StringBuilder().apply {
-            filter["from"]?.toString()?.takeIf { it.isNotEmpty() }?.let { append(" AND `from` LIKE '%$it%'") }
-            filter["content"]?.toString()?.takeIf { it.isNotEmpty() }?.let { append(" AND content LIKE '%$it%'") }
-            filter["title"]?.toString()?.takeIf { it.isNotEmpty() }?.let { append(" AND sim_info LIKE '%$it%'") }
-            filter["start_time"]?.toString()?.takeIf { it.isNotEmpty() }?.let {
-                val date = DateUtils.string2Date(it, DateUtils.yyyyMMddHHmmss.get())
-                append(" AND time >= '${date.time}'")
-            }
-            filter["end_time"]?.toString()?.takeIf { it.isNotEmpty() }?.let {
-                val date = DateUtils.string2Date(it, DateUtils.yyyyMMddHHmmss.get())
-                append(" AND time <= '${date.time}'")
-            }
-            if (filter["sim_slot"] is Int && filter["sim_slot"] != -1) {
-                append(" AND sim_slot = ${filter["sim_slot"]}")
-            }
-            val callTypeFilter = filter["call_type"] as? MutableList<*>
-            if (!callTypeFilter.isNullOrEmpty()) {
-                val callTypeString = callTypeFilter.joinToString(",") { it.toString() }
-                append(" AND call_type IN ($callTypeString)")
-            }
-            val forwardStatusFilter = filter["forward_status"] as? MutableList<*>
-            if (!forwardStatusFilter.isNullOrEmpty()) {
-                val forwardStatusString = forwardStatusFilter.joinToString(",") { it.toString() }
-                val subSql = "SELECT DISTINCT msg_id FROM Logs WHERE type = '$type' and forward_status IN ($forwardStatusString)"
-                append(" AND id in ($subSql)")
-            }
-        }.toString()
-    }
+    companion object {
+        const val TYPE_ALL = "all"
 
+        fun isAllType(type: String?): Boolean =
+            type.isNullOrBlank() || type.equals(TYPE_ALL, ignoreCase = true)
+
+        internal fun buildFilteredQuerySpec(
+            selectPrefix: String,
+            type: String,
+            filter: Map<String, Any>,
+            orderBy: String = ""
+        ): Pair<String, Array<Any>> {
+            val args = mutableListOf<Any>()
+            val sb = StringBuilder().apply {
+                append(selectPrefix)
+                if (isAllType(type)) {
+                    append(" WHERE 1 = 1")
+                } else {
+                    append(" WHERE type = ?")
+                    args.add(type)
+                }
+
+                filter["from"]?.toString()?.takeIf { it.isNotEmpty() }?.let {
+                    append(" AND `from` LIKE ?")
+                    args.add("%$it%")
+                }
+                filter["content"]?.toString()?.takeIf { it.isNotEmpty() }?.let {
+                    append(" AND content LIKE ?")
+                    args.add("%$it%")
+                }
+                filter["title"]?.toString()?.takeIf { it.isNotEmpty() }?.let {
+                    append(" AND sim_info LIKE ?")
+                    args.add("%$it%")
+                }
+                filter["start_time"]?.toString()?.takeIf { it.isNotEmpty() }?.let {
+                    val millis = parseDateTimeMillis(it)
+                    if (millis != null) {
+                        append(" AND time >= ?")
+                        args.add(millis)
+                    }
+                }
+                filter["end_time"]?.toString()?.takeIf { it.isNotEmpty() }?.let {
+                    val millis = parseDateTimeMillis(it)
+                    if (millis != null) {
+                        append(" AND time <= ?")
+                        args.add(millis)
+                    }
+                }
+                val simSlot = (filter["sim_slot"] as? Number)?.toInt()
+                if (simSlot != null && simSlot != -1) {
+                    append(" AND sim_slot = ?")
+                    args.add(simSlot)
+                }
+                val callTypeFilter = (filter["call_type"] as? Collection<*>)
+                    ?.mapNotNull { (it as? Number)?.toInt() ?: it?.toString()?.toIntOrNull() }
+                if (!callTypeFilter.isNullOrEmpty()) {
+                    val placeholders = callTypeFilter.joinToString(",") { "?" }
+                    append(" AND call_type IN ($placeholders)")
+                    args.addAll(callTypeFilter)
+                }
+                val forwardStatusFilter = (filter["forward_status"] as? Collection<*>)
+                    ?.mapNotNull { (it as? Number)?.toInt() ?: it?.toString()?.toIntOrNull() }
+                if (!forwardStatusFilter.isNullOrEmpty()) {
+                    val placeholders = forwardStatusFilter.joinToString(",") { "?" }
+                    if (isAllType(type)) {
+                        append(" AND id IN (SELECT DISTINCT msg_id FROM Logs WHERE forward_status IN ($placeholders))")
+                    } else {
+                        append(" AND id IN (SELECT DISTINCT msg_id FROM Logs WHERE type = ? AND forward_status IN ($placeholders))")
+                        args.add(type)
+                    }
+                    args.addAll(forwardStatusFilter)
+                }
+
+                if (orderBy.isNotEmpty()) {
+                    append(" ").append(orderBy)
+                }
+            }
+            return sb.toString() to args.toTypedArray()
+        }
+
+        fun buildFilteredQuery(
+            selectPrefix: String,
+            type: String,
+            filter: Map<String, Any>,
+            orderBy: String = ""
+        ): SimpleSQLiteQuery {
+            val (sql, args) = buildFilteredQuerySpec(selectPrefix, type, filter, orderBy)
+            return SimpleSQLiteQuery(sql, args)
+        }
+
+        private fun parseDateTimeMillis(value: String): Long? {
+            return runCatching {
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).parse(value)?.time
+            }.getOrNull()
+        }
+    }
 }

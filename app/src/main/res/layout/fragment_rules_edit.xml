@@ -4,695 +4,1065 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/xui_config_color_background"
+    android:background="@color/md_surface"
     android:orientation="vertical">
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:overScrollMode="never">
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:paddingTop="12dp"
+        android:paddingBottom="20dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="5dp"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingStart="@dimen/spacing_screen"
+            android:paddingEnd="@dimen/spacing_screen">
 
-            <LinearLayout
-                style="@style/BarStyle"
+            <!-- Card 1: Basics -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SmsF.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/rule_title"
-                    android:textStyle="bold" />
-
-                <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
-                    android:id="@+id/et_title"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:layout_weight="1"
-                    android:hint="@string/rule_title_tips"
-                    android:singleLine="true"
-                    app:met_clearButton="true" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                style="@style/BarStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:layout_marginBottom="@dimen/spacing_card_gap">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingBottom="5dp">
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/select_sender"
+                        android:text="@string/ui_rules_section_basics"
+                        android:textColor="@color/md_primary"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <com.xuexiang.xui.widget.spinner.editspinner.EditSpinner
-                        android:id="@+id/sp_sender"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="5dp"
-                        android:layout_weight="1"
-                        app:es_hint="@string/choose_sender"
-                        app:es_maxLength="20"
-                        app:es_maxLine="1" />
-
-                </LinearLayout>
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/recycler_senders"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-
-                <LinearLayout
-                    android:id="@+id/layout_sender_logic"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <View
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.SmsF.TextInputLayout"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="?attr/xui_config_color_separator_light" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:hint="@string/rule_title"
+                        app:endIconMode="clear_text"
+                        app:placeholderText="@string/rule_title_tips">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/et_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:singleLine="true"
+                            android:textColor="@color/md_on_surface"
+                            android:textSize="14sp" />
+
+                    </com.google.android.material.textfield.TextInputLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="@string/sender_logic"
+                            android:layout_weight="1"
+                            android:text="@string/switch_rule_status"
+                            android:textColor="@color/md_on_surface"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
-                        <RadioGroup
-                            android:id="@+id/rg_sender_logic"
-                            style="@style/rg_style"
-                            android:layout_marginStart="5dp"
-                            android:orientation="horizontal">
-
-                            <RadioButton
-                                android:id="@+id/rb_sender_logic_all"
-                                style="@style/rg_rb_style"
-                                android:checked="true"
-                                android:text="@string/sender_logic_all" />
-
-                            <RadioButton
-                                android:id="@+id/rb_sender_logic_until_fail"
-                                style="@style/rg_rb_style"
-                                android:text="@string/sender_logic_until_fail" />
-
-                            <RadioButton
-                                android:id="@+id/rb_sender_logic_until_success"
-                                style="@style/rg_rb_style"
-                                android:text="@string/sender_logic_until_success" />
-
-                        </RadioGroup>
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/sb_status"
+                            style="@style/Widget.SmsF.Switch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checked="true" />
 
                     </LinearLayout>
 
                 </LinearLayout>
 
-            </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
-            <LinearLayout
-                android:id="@+id/layout_sim_slot"
-                style="@style/BarStyle"
+            <!-- Card 2: Trigger Condition (IF) -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SmsF.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/match_sim_slot"
-                    android:textStyle="bold" />
-
-                <RadioGroup
-                    android:id="@+id/rg_sim_slot"
-                    style="@style/rg_style"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rb_sim_slot_all"
-                        style="@style/rg_rb_style"
-                        android:checked="true"
-                        android:text="@string/sim_any" />
-
-                    <RadioButton
-                        android:id="@+id/rb_sim_slot_1"
-                        style="@style/rg_rb_style"
-                        android:text="@string/sim_1" />
-
-                    <RadioButton
-                        android:id="@+id/rb_sim_slot_2"
-                        style="@style/rg_rb_style"
-                        android:text="@string/sim_2" />
-
-                </RadioGroup>
-
-            </LinearLayout>
-
-            <LinearLayout
-                style="@style/BarStyle.Switch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/match_field"
-                    android:textStyle="bold" />
-
-                <RadioGroup
-                    android:id="@+id/rg_filed"
-                    style="@style/rg_style"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rb_transpond_all"
-                        style="@style/rg_rb_style_wrap"
-                        android:checked="true"
-                        android:text="@string/all" />
-
-                    <RadioButton
-                        android:id="@+id/rb_phone"
-                        style="@style/rg_rb_style_wrap"
-                        android:text="@string/phone_number" />
-
-                    <RadioButton
-                        android:id="@+id/rb_call_type"
-                        style="@style/rg_rb_style_wrap"
-                        android:text="@string/call_type" />
-
-                    <RadioButton
-                        android:id="@+id/rb_content"
-                        style="@style/rg_rb_style_wrap"
-                        android:text="@string/sms_content" />
-
-                    <RadioButton
-                        android:id="@+id/rb_package_name"
-                        style="@style/rg_rb_style_wrap"
-                        android:text="@string/package_name" />
-
-                    <RadioButton
-                        android:id="@+id/rb_uid"
-                        style="@style/rg_rb_style_wrap"
-                        android:text="@string/uid" />
-
-                    <RadioButton
-                        android:id="@+id/rb_inform_content"
-                        style="@style/rg_rb_style_wrap"
-                        android:text="@string/inform_content" />
-
-                    <RadioButton
-                        android:id="@+id/rb_multi_match"
-                        style="@style/rg_rb_style_wrap"
-                        android:text="@string/multiple_matches" />
-
-                </RadioGroup>
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/layout_match_type"
-                style="@style/BarStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:text="@string/match_type"
-                    android:textStyle="bold" />
-
-                <RadioGroup
-                    android:id="@+id/rg_check"
-                    style="@style/rg_style"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rb_is"
-                        style="@style/rg_rb_style"
-                        android:checked="true"
-                        android:text="@string/btn_is" />
-
-                    <RadioButton
-                        android:id="@+id/rb_contain"
-                        style="@style/rg_rb_style"
-                        android:text="@string/btn_contain" />
-
-                    <RadioButton
-                        android:id="@+id/rb_not_contain"
-                        style="@style/rg_rb_style"
-                        android:text="@string/btn_not_contain" />
-                </RadioGroup>
-
-                <RadioGroup
-                    android:id="@+id/rg_check2"
-                    style="@style/rg_style"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rb_start_with"
-                        style="@style/rg_rb_style"
-                        android:text="@string/btn_start_with" />
-
-                    <RadioButton
-                        android:id="@+id/rb_end_with"
-                        style="@style/rg_rb_style"
-                        android:text="@string/btn_end_with" />
-
-                    <RadioButton
-                        android:id="@+id/rb_regex"
-                        style="@style/rg_rb_style"
-                        android:text="@string/btn_regex" />
-
-                </RadioGroup>
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/layout_match_value"
-                style="@style/BarStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/match_value"
-                    android:textStyle="bold" />
-
-                <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
-                    android:id="@+id/et_value"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/match_value_tips"
-                    android:inputType="textMultiLine"
-                    app:met_clearButton="true" />
-
-                <com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
-                    android:id="@+id/sp_call_type"
-                    style="@style/Material.SpinnerStyle"
-                    android:layout_marginTop="@dimen/config_margin_4dp"
-                    android:visibility="gone" />
+                android:layout_marginBottom="@dimen/spacing_card_gap">
 
                 <LinearLayout
-                    android:id="@+id/layout_app_list"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/choose_app"
-                        android:textSize="@dimen/text_size_small"
+                        android:text="@string/ui_rules_section_if"
+                        android:textColor="@color/md_primary"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <com.xuexiang.xui.widget.spinner.editspinner.EditSpinner
-                        android:id="@+id/sp_app"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="5dp"
-                        android:layout_weight="1"
-                        app:es_hint="@string/choose_app_hint"
-                        app:es_maxLength="20"
-                        app:es_maxLine="1" />
-
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tv_mu_rule_tips"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/mu_rule_sms_tips"
-                    android:visibility="gone" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                style="@style/BarStyle.Switch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="3"
-                    android:text="@string/enable_custom_templates"
-                    android:textStyle="bold" />
-
-                <com.xuexiang.xui.widget.button.switchbutton.SwitchButton
-                    android:id="@+id/sb_sms_template"
-                    style="@style/SwitchButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/layout_sms_template"
-                style="@style/BarStyle.NoMT"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/enable_custom_templates_tips"
-                    android:textSize="@dimen/text_size_small" />
-
-                <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
-                    android:id="@+id/et_sms_template"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="textMultiLine"
-                    app:met_clearButton="true" />
-
-                <GridLayout
-                    android:id="@+id/gl_sms_template"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:columnCount="4"
-                    android:orientation="horizontal" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                style="@style/BarStyle.Switch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="3"
-                    android:text="@string/enable_regex_replace"
-                    android:textStyle="bold" />
-
-                <com.xuexiang.xui.widget.button.switchbutton.SwitchButton
-                    android:id="@+id/sb_regex_replace"
-                    style="@style/SwitchButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/layout_regex_replace"
-                style="@style/BarStyle.NoMT"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/enable_regex_replace_tips"
-                    android:textSize="@dimen/text_size_small" />
-
-                <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
-                    android:id="@+id/et_regex_replace"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="textMultiLine"
-                    app:met_clearButton="true" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                style="@style/BarStyle.Switch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="3"
-                    android:text="@string/switch_rule_status"
-                    android:textStyle="bold" />
-
-                <com.xuexiang.xui.widget.button.switchbutton.SwitchButton
-                    android:id="@+id/sb_status"
-                    style="@style/SwitchButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checked="true" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/layout_silent_period"
-                style="@style/BarStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                tools:ignore="RtlSymmetry">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    tools:ignore="RtlSymmetry">
-
+                    <!-- SIM Slot -->
                     <LinearLayout
-                        android:layout_width="180dp"
+                        android:id="@+id/layout_sim_slot"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
                         android:orientation="vertical">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/silent_time_period"
-                            android:textStyle="bold"
-                            tools:ignore="RelativeOverlap" />
+                            android:text="@string/match_sim_slot"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/cg_sim_slot"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            app:chipSpacingHorizontal="8dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_sim_slot_all"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="@string/sim_any" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_sim_slot_1"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sim_1" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_sim_slot_2"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sim_2" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                    </LinearLayout>
+
+                    <!-- Match Field -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/match_field"
+                        android:textColor="@color/md_on_surface_variant"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/cg_filed"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        app:chipSpacingHorizontal="8dp"
+                        app:chipSpacingVertical="4dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true">
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/rb_transpond_all"
+                            style="@style/Widget.SmsF.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checked="true"
+                            android:text="@string/all" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/rb_phone"
+                            style="@style/Widget.SmsF.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/phone_number" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/rb_call_type"
+                            style="@style/Widget.SmsF.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/call_type" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/rb_content"
+                            style="@style/Widget.SmsF.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/sms_content" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/rb_package_name"
+                            style="@style/Widget.SmsF.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/package_name" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/rb_uid"
+                            style="@style/Widget.SmsF.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/uid" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/rb_inform_content"
+                            style="@style/Widget.SmsF.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/inform_content" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/rb_multi_match"
+                            style="@style/Widget.SmsF.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/multiple_matches" />
+
+                    </com.google.android.material.chip.ChipGroup>
+
+                    <!-- Match Mode -->
+                    <LinearLayout
+                        android:id="@+id/layout_match_type"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/silent_time_period_tips"
-                            android:textSize="@dimen/text_size_mini"
-                            tools:ignore="SmallSp,TooManyViews" />
+                            android:text="@string/match_type"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/cg_check"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            app:chipSpacingHorizontal="8dp"
+                            app:chipSpacingVertical="4dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_is"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="@string/btn_is" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_contain"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/btn_contain" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_not_contain"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/btn_not_contain" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_start_with"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/btn_start_with" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_end_with"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/btn_end_with" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_regex"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/btn_regex" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                    </LinearLayout>
+
+                    <!-- Match Value -->
+                    <LinearLayout
+                        android:id="@+id/layout_match_value"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/til_value"
+                            style="@style/Widget.SmsF.TextInputLayout"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="@string/match_value"
+                            app:endIconMode="clear_text"
+                            app:placeholderText="@string/match_value_tips">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/et_value"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textMultiLine"
+                                android:textColor="@color/md_on_surface"
+                                android:textSize="14sp" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
+                            android:id="@+id/sp_call_type"
+                            style="@style/Material.SpinnerStyle"
+                            android:layout_marginTop="8dp"
+                            android:visibility="gone" />
+
+                        <LinearLayout
+                            android:id="@+id/layout_app_list"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/choose_app"
+                                android:textColor="@color/md_on_surface_variant"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <com.xuexiang.xui.widget.spinner.editspinner.EditSpinner
+                                android:id="@+id/sp_app"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                app:es_hint="@string/choose_app_hint"
+                                app:es_maxLength="20"
+                                app:es_maxLine="1" />
+
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tv_mu_rule_tips"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_inner_block"
+                            android:lineSpacingExtra="2dp"
+                            android:padding="10dp"
+                            android:text="@string/mu_rule_sms_tips"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Card 3: Target Senders (THEN) -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SmsF.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/spacing_card_gap">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ui_rules_section_then"
+                        android:textColor="@color/md_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/select_sender"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <com.xuexiang.xui.widget.spinner.editspinner.EditSpinner
+                            android:id="@+id/sp_sender"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            app:es_hint="@string/choose_sender"
+                            app:es_maxLength="20"
+                            app:es_maxLine="1" />
 
                     </LinearLayout>
 
                     <TextView
-                        android:id="@+id/tv_silent_period"
-                        android:layout_width="0dp"
+                        android:id="@+id/tv_no_sender_hint"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="5dp"
-                        android:layout_weight="1"
-                        android:gravity="center" />
-
-                    <com.xuexiang.xui.widget.button.shadowbutton.RippleShadowShadowButton
-                        android:id="@+id/btn_silent_period"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="5dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_inner_block"
                         android:gravity="center"
-                        android:padding="5dp"
-                        android:text="@string/select"
-                        android:textColor="@color/white"
-                        android:textSize="@dimen/text_size_mini"
-                        app:sb_color_unpressed="@color/colorPrimary"
-                        app:sb_ripple_color="@color/white"
-                        app:sb_ripple_duration="500"
-                        app:sb_shape_type="rectangle"
-                        tools:ignore="SmallSp" />
+                        android:padding="12dp"
+                        android:text="@string/ui_rules_no_sender_hint"
+                        android:textColor="@color/md_on_surface_variant"
+                        android:textSize="12sp" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/recycler_senders"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:nestedScrollingEnabled="false" />
+
+                    <LinearLayout
+                        android:id="@+id/layout_sender_logic"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginBottom="10dp"
+                            android:background="@color/md_outline_variant" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/sender_logic"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/cg_sender_logic"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            app:chipSpacingHorizontal="8dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_sender_logic_all"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="@string/sender_logic_all" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_sender_logic_until_fail"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sender_logic_until_fail" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/rb_sender_logic_until_success"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sender_logic_until_success" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                    </LinearLayout>
 
                 </LinearLayout>
 
-                <HorizontalScrollView
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Card 4: Template Override + Presets + Live Bark Preview -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SmsF.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/spacing_card_gap">
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp">
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
                     <LinearLayout
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <com.xuexiang.xui.widget.button.SmoothCheckBox
-                            android:id="@+id/mon"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
-                            app:scb_color_checked="@color/colorPrimary"
-                            tools:ignore="SpeakableTextPresentCheck,TouchTargetSizeCheck" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:singleLine="true"
-                            android:text="@string/mon"
-                            android:textSize="@dimen/text_size_small"
-                            tools:ignore="SmallSp" />
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
-                        <com.xuexiang.xui.widget.button.SmoothCheckBox
-                            android:id="@+id/tue"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
-                            android:layout_marginStart="5dp"
-                            app:scb_color_checked="@color/colorPrimary"
-                            tools:ignore="SpeakableTextPresentCheck,TouchTargetSizeCheck" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/ui_rules_section_template"
+                                android:textColor="@color/md_primary"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
 
-                        <TextView
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/enable_custom_templates"
+                                android:textColor="@color/md_on_surface"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/sb_sms_template"
+                            style="@style/Widget.SmsF.Switch"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:singleLine="true"
-                            android:text="@string/tue"
-                            android:textSize="@dimen/text_size_small"
-                            tools:ignore="SmallSp" />
+                            android:layout_height="wrap_content" />
 
-                        <com.xuexiang.xui.widget.button.SmoothCheckBox
-                            android:id="@+id/wed"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
-                            android:layout_marginStart="5dp"
-                            app:scb_color_checked="@color/colorPrimary"
-                            tools:ignore="SpeakableTextPresentCheck,TouchTargetSizeCheck" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:singleLine="true"
-                            android:text="@string/wed"
-                            android:textSize="@dimen/text_size_small"
-                            tools:ignore="SmallSp" />
-
-                        <com.xuexiang.xui.widget.button.SmoothCheckBox
-                            android:id="@+id/thu"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
-                            android:layout_marginStart="5dp"
-                            app:scb_color_checked="@color/colorPrimary"
-                            tools:ignore="SpeakableTextPresentCheck,TouchTargetSizeCheck" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:singleLine="true"
-                            android:text="@string/thu"
-                            android:textSize="@dimen/text_size_small"
-                            tools:ignore="SmallSp" />
-
-                        <com.xuexiang.xui.widget.button.SmoothCheckBox
-                            android:id="@+id/fri"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
-                            android:layout_marginStart="5dp"
-                            app:scb_color_checked="@color/colorPrimary"
-                            tools:ignore="SpeakableTextPresentCheck,TouchTargetSizeCheck" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:singleLine="true"
-                            android:text="@string/fri"
-                            android:textSize="@dimen/text_size_small"
-                            tools:ignore="SmallSp" />
-
-                        <com.xuexiang.xui.widget.button.SmoothCheckBox
-                            android:id="@+id/sat"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
-                            android:layout_marginStart="5dp"
-                            app:scb_color_checked="@color/colorPrimary"
-                            tools:ignore="SpeakableTextPresentCheck,TouchTargetSizeCheck" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:singleLine="true"
-                            android:text="@string/sat"
-                            android:textSize="@dimen/text_size_small"
-                            tools:ignore="SmallSp" />
-
-                        <com.xuexiang.xui.widget.button.SmoothCheckBox
-                            android:id="@+id/sun"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
-                            android:layout_marginStart="5dp"
-                            app:scb_color_checked="@color/colorPrimary"
-                            tools:ignore="SpeakableTextPresentCheck,TouchTargetSizeCheck" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:singleLine="true"
-                            android:text="@string/sun"
-                            android:textSize="@dimen/text_size_small"
-                            tools:ignore="SmallSp" />
                     </LinearLayout>
-                </HorizontalScrollView>
 
-            </LinearLayout>
+                    <!-- Hint when following global template -->
+                    <TextView
+                        android:id="@+id/tv_global_template_hint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_inner_block"
+                        android:paddingStart="12dp"
+                        android:paddingTop="8dp"
+                        android:paddingEnd="12dp"
+                        android:paddingBottom="8dp"
+                        android:textColor="@color/md_on_surface_variant"
+                        android:textSize="12sp"
+                        tools:text="当前跟随全局模板：极简清爽（Bark 推荐）" />
+
+                    <!-- Custom Rule Template Controls -->
+                    <LinearLayout
+                        android:id="@+id/layout_sms_template"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <!-- Quick Preset Chips -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/ui_rules_template_presets_label"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/cg_rule_presets"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="4dp"
+                            app:singleSelection="true" />
+
+                        <!-- Live Bark-Style Preview Card -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/ui_rules_template_preview_title"
+                                android:textColor="@color/md_on_surface_variant"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tv_preview_mode_toggle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_pill_badge"
+                                android:backgroundTint="@color/md_primary_container"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:paddingStart="10dp"
+                                android:paddingTop="3dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="3dp"
+                                android:text="@string/ui_rules_preview_collapsed"
+                                android:textColor="@color/md_on_primary_container"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                        </LinearLayout>
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            app:cardBackgroundColor="@color/md_surface_container_high"
+                            app:cardCornerRadius="18dp"
+                            app:cardElevation="0dp"
+                            app:strokeColor="@color/md_outline_variant"
+                            app:strokeWidth="1dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="14dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="top"
+                                    android:orientation="horizontal">
+
+                                    <FrameLayout
+                                        android:layout_width="34dp"
+                                        android:layout_height="34dp"
+                                        android:background="@drawable/bg_inner_block"
+                                        android:backgroundTint="@color/md_surface_card">
+
+                                        <ImageView
+                                            android:layout_width="22dp"
+                                            android:layout_height="22dp"
+                                            android:layout_gravity="center"
+                                            android:src="@drawable/icon_bark"
+                                            tools:ignore="ContentDescription" />
+
+                                    </FrameLayout>
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="10dp"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <LinearLayout
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:gravity="center_vertical"
+                                            android:orientation="horizontal">
+
+                                            <TextView
+                                                android:id="@+id/tv_preview_title"
+                                                android:layout_width="0dp"
+                                                android:layout_height="wrap_content"
+                                                android:layout_weight="1"
+                                                android:ellipsize="end"
+                                                android:maxLines="1"
+                                                android:textColor="@color/md_on_surface"
+                                                android:textSize="14sp"
+                                                android:textStyle="bold"
+                                                tools:text="106980001234" />
+
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginStart="6dp"
+                                                android:text="@string/ui_rules_preview_just_now"
+                                                android:textColor="@color/md_on_surface_variant"
+                                                android:textSize="11sp" />
+
+                                        </LinearLayout>
+
+                                        <TextView
+                                            android:id="@+id/tv_preview_body"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="3dp"
+                                            android:ellipsize="end"
+                                            android:lineSpacingExtra="2dp"
+                                            android:maxLines="2"
+                                            android:textColor="@color/md_on_surface"
+                                            android:textSize="13sp"
+                                            tools:text="【招商银行】您尾号8821储蓄卡验证码为 649208，5分钟内有效。" />
+
+                                    </LinearLayout>
+
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/tv_preview_otp_badge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:background="@drawable/bg_pill_badge"
+                                    android:backgroundTint="@color/status_success_container"
+                                    android:paddingStart="10dp"
+                                    android:paddingTop="3dp"
+                                    android:paddingEnd="10dp"
+                                    android:paddingBottom="3dp"
+                                    android:textColor="@color/status_success_on"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone"
+                                    tools:text="已自动提取验证码：649208（Bark 自动复制）"
+                                    tools:visibility="visible" />
+
+                            </LinearLayout>
+
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <!-- Template Body Input -->
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.SmsF.TextInputLayout"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:hint="@string/custom_template"
+                            app:endIconMode="clear_text"
+                            app:helperText="@string/enable_custom_templates_tips">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/et_sms_template"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top|start"
+                                android:inputType="textMultiLine"
+                                android:minLines="3"
+                                android:textColor="@color/md_on_surface"
+                                android:textSize="13sp"
+                                android:typeface="monospace" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <!-- Active Tag Inserter Chips -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="@string/ui_rules_template_tags_label"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/cg_rule_tags"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="4dp" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Card 5: Advanced (Regex Replace & Per-Rule Quiet Hours) -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SmsF.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ui_rules_section_advanced"
+                        android:textColor="@color/md_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <!-- Regex Replace -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/enable_regex_replace"
+                            android:textColor="@color/md_on_surface"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/sb_regex_replace"
+                            style="@style/Widget.SmsF.Switch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layout_regex_replace"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.SmsF.TextInputLayout"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="@string/enable_regex_replace"
+                            app:endIconMode="clear_text"
+                            app:helperText="@string/enable_regex_replace_tips">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/et_regex_replace"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textMultiLine"
+                                android:textColor="@color/md_on_surface"
+                                android:textSize="13sp"
+                                android:typeface="monospace" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                    </LinearLayout>
+
+                    <!-- Per-Rule Quiet Hours -->
+                    <LinearLayout
+                        android:id="@+id/layout_silent_period"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginBottom="12dp"
+                            android:background="@color/md_outline_variant" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/silent_time_period"
+                                    android:textColor="@color/md_on_surface"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tv_silent_period"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:textColor="@color/md_on_surface_variant"
+                                    android:textSize="13sp"
+                                    tools:text="00:00 ~ 00:00" />
+
+                            </LinearLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_silent_period"
+                                style="@style/Widget.SmsF.Button.Tonal"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:minHeight="40dp"
+                                android:text="@string/select"
+                                android:textSize="13sp" />
+
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="@string/ui_rules_silent_days_label"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="4dp">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/mon"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/mon" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/tue"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/tue" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/wed"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/wed" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/thu"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/thu" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/fri"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/fri" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/sat"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sat" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/sun"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sun" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
 
     </androidx.core.widget.NestedScrollView>
 
+    <!-- Sticky M3 Bottom Action Bar -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/md_outline_variant" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
+        android:background="@color/md_surface_container"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="10dp">
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp">
 
-        <com.xuexiang.xui.widget.textview.supertextview.SuperButton
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_del"
-            style="@style/SuperButton.Gray.Icon.Spacing"
-            android:drawableStart="@drawable/ic_delete"
+            style="@style/Widget.SmsF.Button.Outlined"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:text="@string/del"
-            tools:ignore="RtlSymmetry,TextContrastCheck,TouchTargetSizeCheck" />
+            android:textColor="@color/md_error" />
 
-        <com.xuexiang.xui.widget.textview.supertextview.SuperButton
-            android:id="@+id/btn_save"
-            style="@style/SuperButton.Blue.Icon.Spacing"
-            android:drawableStart="@drawable/ic_save"
-            android:text="@string/save"
-            tools:ignore="RtlSymmetry,TextContrastCheck,TouchTargetSizeCheck" />
-
-        <com.xuexiang.xui.widget.textview.supertextview.SuperButton
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_test"
-            style="@style/SuperButton.Green.Icon.Spacing"
-            android:drawableStart="@drawable/ic_test"
-            android:text="@string/test"
-            tools:ignore="RtlSymmetry,TextContrastCheck,TouchTargetSizeCheck" />
+            style="@style/Widget.SmsF.Button.Tonal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/test" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_save"
+            style="@style/Widget.SmsF.Button.Filled"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="@string/save" />
 
     </LinearLayout>
 

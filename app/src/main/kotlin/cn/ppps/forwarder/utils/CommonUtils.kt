@@ -1,26 +1,20 @@
 package cn.ppps.forwarder.utils
 
-import android.app.Dialog
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Rect
+import android.net.Uri
 import android.os.Build
-import android.text.SpannableString
-import android.text.SpannableStringBuilder
-import android.text.Spanned
 import android.text.TextUtils
-import android.text.method.LinkMovementMethod
-import android.text.style.ClickableSpan
 import android.util.TypedValue
-import android.view.View
 import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.TextView
 import androidx.annotation.ColorInt
 import androidx.core.app.NotificationManagerCompat
-import androidx.fragment.app.Fragment
+import androidx.core.content.ContextCompat
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.App.Companion.APP_TAG_MAP
 import cn.ppps.forwarder.App.Companion.BATTERY_TAG_MAP
@@ -29,24 +23,9 @@ import cn.ppps.forwarder.App.Companion.COMMON_TAG_MAP
 import cn.ppps.forwarder.App.Companion.NETWORK_TAG_MAP
 import cn.ppps.forwarder.App.Companion.SMS_TAG_MAP
 import cn.ppps.forwarder.R
-import cn.ppps.forwarder.core.webview.AgentWebActivity
-import cn.ppps.forwarder.core.webview.AgentWebFragment
-import cn.ppps.forwarder.entity.ImageInfo
-import cn.ppps.forwarder.fragment.MarkdownFragment
-import cn.ppps.forwarder.fragment.ServiceProtocolFragment
 import cn.ppps.forwarder.service.NotificationService
-import com.xuexiang.xpage.base.XPageFragment
-import com.xuexiang.xpage.core.PageOption
 import com.xuexiang.xui.utils.ColorUtils
-import com.xuexiang.xui.widget.dialog.DialogLoader
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog.SingleButtonCallback
-import com.xuexiang.xui.widget.imageview.preview.PreviewBuilder
 import com.xuexiang.xutil.XUtil
-import com.xuexiang.xutil.common.StringUtils
-import com.xuexiang.xutil.resource.ResUtils.getColor
-import com.xuexiang.xutil.resource.ResUtils.getDrawable
 import com.xuexiang.xutil.resource.ResUtils.getString
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -59,107 +38,24 @@ import java.util.regex.Pattern
 @Suppress("RegExpRedundantEscape", "unused", "RegExpUnnecessaryNonCapturingGroup")
 class CommonUtils private constructor() {
     companion object {
-        /**
-         * 这里填写你的应用隐私政策网页地址
-         */
-        private const val PRIVACY_URL = "https://gitee.com/pp/SmsForwarder/raw/main/PRIVACY"
 
         /**
-         * 显示隐私政策的提示
+         * 使用系统浏览器打开外部链接
          *
-         * @param context
-         * @param submitListener 同意的监听
-         * @return
-         */
-        @Suppress("SameParameterValue", "NAME_SHADOWING")
-        @JvmStatic
-        fun showPrivacyDialog(context: Context, submitListener: SingleButtonCallback?): Dialog {
-            val dialog = MaterialDialog.Builder(context).title(R.string.title_reminder).autoDismiss(false).cancelable(false).positiveText(R.string.lab_agree).onPositive { dialog1: MaterialDialog, which: DialogAction? ->
-                if (submitListener != null) {
-                    submitListener.onClick(dialog1, which!!)
-                } else {
-                    dialog1.dismiss()
-                }
-            }.negativeText(R.string.lab_disagree).onNegative { dialog, _ ->
-                dialog.dismiss()
-                DialogLoader.getInstance().showConfirmDialog(
-                    context, getString(R.string.title_reminder), String.format(
-                        getString(R.string.content_privacy_explain_again), getString(R.string.app_name)
-                    ), getString(R.string.lab_look_again), { dialog, _ ->
-                        dialog.dismiss()
-                        showPrivacyDialog(context, submitListener)
-                    }, getString(R.string.lab_still_disagree)
-                ) { dialog, _ ->
-                    dialog.dismiss()
-                    DialogLoader.getInstance().showConfirmDialog(
-                        context, getString(R.string.content_think_about_it_again), getString(R.string.lab_look_again), { dialog, _ ->
-                            dialog.dismiss()
-                            showPrivacyDialog(context, submitListener)
-                        }, getString(R.string.lab_exit_app)
-                    ) { dialog, _ ->
-                        dialog.dismiss()
-                        XUtil.exitApp()
-                    }
-                }
-            }.build()
-            dialog.setContent(getPrivacyContent(context))
-            //开始响应点击事件
-            dialog.contentView!!.movementMethod = LinkMovementMethod.getInstance()
-            dialog.show()
-            return dialog
-        }
-
-        /**
-         * @return 隐私政策说明
-         */
-        private fun getPrivacyContent(context: Context): SpannableStringBuilder {
-            return SpannableStringBuilder().append("    ").append(getString(R.string.privacy_content_1)).append(" ").append(getString(R.string.app_name)).append("!\n").append("    ").append(getString(R.string.privacy_content_2)).append("    ").append(getString(R.string.privacy_content_3)).append(getPrivacyLink(context, PRIVACY_URL)).append(getString(R.string.privacy_content_4)).append("    ").append(getString(R.string.privacy_content_5)).append(getPrivacyLink(context, PRIVACY_URL)).append(getString(R.string.privacy_content_6)).append("    ").append(getString(R.string.privacy_content_7))
-        }
-
-        /**
-         * @param context 隐私政策的链接
-         * @return
-         */
-        @Suppress("SameParameterValue")
-        private fun getPrivacyLink(context: Context, privacyUrl: String): SpannableString {
-            val privacyName = String.format(
-                getString(R.string.lab_privacy_name), getString(R.string.app_name)
-            )
-            val spannableString = SpannableString(privacyName)
-            spannableString.setSpan(object : ClickableSpan() {
-                override fun onClick(widget: View) {
-                    goWeb(context, privacyUrl)
-                }
-            }, 0, privacyName.length, Spanned.SPAN_MARK_MARK)
-            return spannableString
-        }
-
-        /**
-         * 请求浏览器
-         *
-         * @param url
+         * @param url 外部链接
          */
         @JvmStatic
         fun goWeb(context: Context, url: String?) {
-            val intent = Intent(context, AgentWebActivity::class.java)
-            intent.putExtra(AgentWebFragment.KEY_URL, url)
-            context.startActivity(intent)
-        }
-
-        /**
-         * 打开用户协议和隐私协议
-         *
-         * @param fragment
-         * @param isPrivacy   是否是隐私协议
-         * @param isImmersive 是否沉浸式
-         */
-        @JvmStatic
-        fun gotoProtocol(fragment: XPageFragment?, isPrivacy: Boolean, isImmersive: Boolean) {
-            PageOption.to(ServiceProtocolFragment::class.java).putString(
-                ServiceProtocolFragment.KEY_PROTOCOL_TITLE, if (isPrivacy) getString(R.string.title_privacy_protocol) else getString(
-                    R.string.title_user_protocol
-                )
-            ).putBoolean(ServiceProtocolFragment.KEY_IS_IMMERSIVE, isImmersive).open(fragment!!)
+            if (url.isNullOrBlank()) return
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                if (context !is Activity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } catch (e: Exception) {
+                Log.e("CommonUtils", "goWeb failed: ${e.message}")
+            }
         }
 
         /**
@@ -189,35 +85,6 @@ class CommonUtils private constructor() {
             editable.insert(cursor, str)
             val newCursor = (cursor + str.length).coerceAtMost(editable.length)
             editText.setSelection(newCursor)
-        }
-
-        //==========图片预览===========//
-        /**
-         * 大图预览
-         *
-         * @param fragment
-         * @param url      图片资源
-         * @param view     小图加载控件
-         */
-        fun previewPicture(fragment: Fragment?, url: String, view: View?) {
-            if (fragment == null || StringUtils.isEmpty(url)) {
-                return
-            }
-            val bounds = Rect()
-            view?.getGlobalVisibleRect(bounds)
-            PreviewBuilder.from(fragment).setImgs(ImageInfo.newInstance(url, bounds)).setCurrentIndex(0).setSingleFling(true).setProgressColor(R.color.xui_config_color_main_theme).setType(PreviewBuilder.IndicatorType.Number).start()
-        }
-
-        /**
-         * 打开Markdown链接并渲染
-         *
-         * @param fragment
-         * @param url   Markdown链接
-         * @param isImmersive 是否沉浸式
-         */
-        @JvmStatic
-        fun previewMarkdown(fragment: XPageFragment?, title: String, url: String, isImmersive: Boolean) {
-            PageOption.to(MarkdownFragment::class.java).putString(MarkdownFragment.KEY_MD_TITLE, title).putString(MarkdownFragment.KEY_MD_URL, url).putBoolean(MarkdownFragment.KEY_IS_IMMERSIVE, isImmersive).open(fragment!!)
         }
 
         //检查自定义模板中的标签是否合法
@@ -373,8 +240,7 @@ class CommonUtils private constructor() {
             }
             allButtons += COMMON_TAG_MAP
 
-            val btnBackground = getDrawable(R.drawable.rounded_button)
-            val btnTextColor = getColor(android.R.color.white)
+            val btnTextColor = ContextCompat.getColor(context, R.color.md_on_primary_container)
 
             // 遍历所有按钮数据，过滤掉需要排除的按钮
             allButtons.forEach { (tag, lable) ->
@@ -389,12 +255,12 @@ class CommonUtils private constructor() {
                     }
 
                     // 设置紧凑样式
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    setPadding(5, 5, 5, 5)
+                    setPadding(10, 12, 10, 12)
                     gravity = android.view.Gravity.CENTER
-                    background = btnBackground
+                    background = ContextCompat.getDrawable(context, R.drawable.rounded_button)
                     setTextColor(btnTextColor)
 
                     // 布局参数

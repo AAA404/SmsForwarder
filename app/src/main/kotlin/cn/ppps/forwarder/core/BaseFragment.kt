@@ -7,9 +7,11 @@ import android.os.Parcelable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.viewbinding.ViewBinding
 import cn.ppps.forwarder.App
+import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.http.loader.ProgressLoader
 import com.xuexiang.xhttp2.subsciber.impl.IProgressLoader
 import com.xuexiang.xpage.base.XPageActivity
@@ -75,10 +77,30 @@ abstract class BaseFragment<Binding : ViewBinding?> : XPageFragment() {
     }
 
     protected open fun initTitle(): TitleBar? {
-        return TitleUtils.addTitleBarDynamic(
+        val titleBar = TitleUtils.addTitleBarDynamic(
             rootView as ViewGroup,
             pageTitle
         ) { popToBack() }
+        applyDayNightTitleBarStyle(titleBar)
+        return titleBar
+    }
+
+    /**
+     * 统一将 XUI TitleBar 适配为 Material 3 日夜间表面风格（覆盖所有 16 个通道配置页与子页面）
+     */
+    protected fun applyDayNightTitleBarStyle(titleBar: TitleBar?) {
+        val ctx = getActivity() ?: context ?: return
+        titleBar ?: return
+        val surfaceColor = ContextCompat.getColor(ctx, R.color.md_surface)
+        val onSurfaceColor = ContextCompat.getColor(ctx, R.color.md_on_surface)
+        val primaryColor = ContextCompat.getColor(ctx, R.color.md_primary)
+        val dividerColor = ContextCompat.getColor(ctx, R.color.md_outline_variant)
+        titleBar.setBackgroundColor(surfaceColor)
+        titleBar.setTitleColor(onSurfaceColor)
+        titleBar.setLeftTextColor(onSurfaceColor)
+        titleBar.setActionTextColor(primaryColor)
+        titleBar.setDividerColor(dividerColor)
+        titleBar.setLeftImageResource(R.drawable.ic_arrow_back)
     }
 
     override fun initListeners() {}

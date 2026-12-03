@@ -1,17 +1,18 @@
 package cn.ppps.forwarder.fragment
 
 import android.annotation.SuppressLint
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
+import androidx.paging.LoadState
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import androidx.recyclerview.widget.RecyclerView.RecycledViewPool
-import com.alibaba.android.vlayout.VirtualLayoutManager
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import cn.ppps.forwarder.R
-import cn.ppps.forwarder.activity.MainActivity
+import cn.ppps.forwarder.adapter.SenderChannelItem
 import cn.ppps.forwarder.adapter.SenderPagingAdapter
 import cn.ppps.forwarder.adapter.WidgetItemAdapter
 import cn.ppps.forwarder.core.BaseFragment
@@ -39,6 +40,8 @@ import cn.ppps.forwarder.utils.KEY_SENDER_CLONE
 import cn.ppps.forwarder.utils.KEY_SENDER_ID
 import cn.ppps.forwarder.utils.KEY_SENDER_TYPE
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.STATUS_OFF
+import cn.ppps.forwarder.utils.STATUS_ON
 import cn.ppps.forwarder.utils.TYPE_BARK
 import cn.ppps.forwarder.utils.TYPE_DINGTALK_GROUP_ROBOT
 import cn.ppps.forwarder.utils.TYPE_DINGTALK_INNER_ROBOT
@@ -56,150 +59,49 @@ import cn.ppps.forwarder.utils.TYPE_WEBHOOK
 import cn.ppps.forwarder.utils.TYPE_WEWORK_AGENT
 import cn.ppps.forwarder.utils.TYPE_WEWORK_ROBOT
 import cn.ppps.forwarder.utils.XToastUtils
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.scwang.smartrefresh.layout.api.RefreshLayout
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xpage.base.XPageFragment
 import com.xuexiang.xpage.core.PageOption
-import com.xuexiang.xpage.enums.CoreAnim
-import com.xuexiang.xpage.model.PageInfo
 import com.xuexiang.xui.adapter.recyclerview.RecyclerViewHolder
-import com.xuexiang.xui.utils.DensityUtils
-import com.xuexiang.xui.utils.WidgetUtils
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.alpha.XUIAlphaTextView
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import com.xuexiang.xutil.resource.ResUtils.getStringArray
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-@Suppress("PrivatePropertyName", "DEPRECATION")
+@Suppress("PrivatePropertyName")
 @Page(name = "发送通道")
 class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
     SenderPagingAdapter.OnItemClickListener,
-    RecyclerViewHolder.OnItemClickListener<PageInfo> {
+    RecyclerViewHolder.OnItemClickListener<SenderChannelItem> {
 
     private val TAG: String = SendersFragment::class.java.simpleName
-    private val that = this
-    private var titleBar: TitleBar? = null
     private var adapter = SenderPagingAdapter(this)
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
-    private val dialog: BottomSheetDialog by lazy { BottomSheetDialog(requireContext()) }
-    private var currentStatus: Int = 1
-    private var SENDER_FRAGMENT_LIST = listOf(
-        PageInfo(
-            getString(R.string.dingtalk_robot),
-            "cn.ppps.forwarder.fragment.senders.DingtalkGroupRobotFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_dingtalk
-        ),
-        PageInfo(
-            getString(R.string.email),
-            "cn.ppps.forwarder.fragment.senders.EmailFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_email
-        ),
-        PageInfo(
-            getString(R.string.bark),
-            "cn.ppps.forwarder.fragment.senders.BarkFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_bark
-        ),
-        PageInfo(
-            getString(R.string.webhook),
-            "cn.ppps.forwarder.fragment.senders.WebhookFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_webhook
-        ),
-        PageInfo(
-            getString(R.string.wework_robot),
-            "cn.ppps.forwarder.fragment.senders.WeworkRobotFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_wework_robot
-        ),
-        PageInfo(
-            getString(R.string.wework_agent),
-            "cn.ppps.forwarder.fragment.senders.WeworkAgentFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_wework_agent
-        ),
-        PageInfo(
-            getString(R.string.server_chan),
-            "cn.ppps.forwarder.fragment.senders.ServerchanFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_serverchan
-        ),
-        PageInfo(
-            getString(R.string.telegram),
-            "cn.ppps.forwarder.fragment.senders.TelegramFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_telegram
-        ),
-        PageInfo(
-            getString(R.string.sms_menu),
-            "cn.ppps.forwarder.fragment.senders.SmsFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_sms
-        ),
-        PageInfo(
-            getString(R.string.feishu),
-            "cn.ppps.forwarder.fragment.senders.FeishuFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_feishu
-        ),
-        PageInfo(
-            getString(R.string.pushplus),
-            "cn.ppps.forwarder.fragment.senders.PushplusFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_pushplus
-        ),
-        PageInfo(
-            getString(R.string.gotify),
-            "cn.ppps.forwarder.fragment.senders.GotifyFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_gotify
-        ),
-        PageInfo(
-            getString(R.string.dingtalk_inner_robot),
-            "cn.ppps.forwarder.fragment.senders.DingtalkInnerRobotFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_dingtalk_inner
-        ),
-        PageInfo(
-            getString(R.string.feishu_app),
-            "cn.ppps.forwarder.fragment.senders.FeishuAppFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_feishu_app
-        ),
-        PageInfo(
-            getString(R.string.url_scheme),
-            "cn.ppps.forwarder.fragment.senders.UrlSchemeFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_url_scheme
-        ),
-        PageInfo(
-            getString(R.string.socket),
-            "cn.ppps.forwarder.fragment.senders.SocketFragment",
-            "{\"\":\"\"}",
-            CoreAnim.slide,
-            R.drawable.icon_socket
-        ),
+    private var addChannelSheet: BottomSheetDialog? = null
+    private var currentStatus: Int = SenderViewModel.STATUS_ALL
+
+    // High-frequency channels ordered first, each bound to its explicit TYPE_* constant
+    private fun buildChannelOptions(): List<SenderChannelItem> = listOf(
+        SenderChannelItem(TYPE_BARK, getString(R.string.bark), BarkFragment::class.java, R.drawable.icon_bark),
+        SenderChannelItem(TYPE_TELEGRAM, getString(R.string.telegram), TelegramFragment::class.java, R.drawable.icon_telegram),
+        SenderChannelItem(TYPE_EMAIL, getString(R.string.email), EmailFragment::class.java, R.drawable.icon_email),
+        SenderChannelItem(TYPE_WEBHOOK, getString(R.string.webhook), WebhookFragment::class.java, R.drawable.icon_webhook),
+        SenderChannelItem(TYPE_WEWORK_ROBOT, getString(R.string.wework_robot), WeworkRobotFragment::class.java, R.drawable.icon_wework_robot),
+        SenderChannelItem(TYPE_DINGTALK_GROUP_ROBOT, getString(R.string.dingtalk_robot), DingtalkGroupRobotFragment::class.java, R.drawable.icon_dingtalk),
+        SenderChannelItem(TYPE_FEISHU, getString(R.string.feishu), FeishuFragment::class.java, R.drawable.icon_feishu),
+        SenderChannelItem(TYPE_SERVERCHAN, getString(R.string.server_chan), ServerchanFragment::class.java, R.drawable.icon_serverchan),
+        SenderChannelItem(TYPE_PUSHPLUS, getString(R.string.pushplus), PushplusFragment::class.java, R.drawable.icon_pushplus),
+        SenderChannelItem(TYPE_GOTIFY, getString(R.string.gotify), GotifyFragment::class.java, R.drawable.icon_gotify),
+        SenderChannelItem(TYPE_SMS, getString(R.string.sms_menu), SmsFragment::class.java, R.drawable.icon_sms),
+        SenderChannelItem(TYPE_WEWORK_AGENT, getString(R.string.wework_agent), WeworkAgentFragment::class.java, R.drawable.icon_wework_agent),
+        SenderChannelItem(TYPE_DINGTALK_INNER_ROBOT, getString(R.string.dingtalk_inner_robot), DingtalkInnerRobotFragment::class.java, R.drawable.icon_dingtalk_inner),
+        SenderChannelItem(TYPE_FEISHU_APP, getString(R.string.feishu_app), FeishuAppFragment::class.java, R.drawable.icon_feishu_app),
+        SenderChannelItem(TYPE_URL_SCHEME, getString(R.string.url_scheme), UrlSchemeFragment::class.java, R.drawable.icon_url_scheme),
+        SenderChannelItem(TYPE_SOCKET, getString(R.string.socket), SocketFragment::class.java, R.drawable.icon_socket),
     )
 
     override fun viewBindingInflate(
@@ -209,126 +111,140 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
         return FragmentSendersBinding.inflate(inflater, container, false)
     }
 
-    override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false)
-        titleBar!!.setLeftImageResource(R.drawable.ic_action_menu)
-        titleBar!!.setTitle(R.string.menu_senders)
-        titleBar!!.setLeftClickListener { getContainer()?.openMenu() }
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_add) {
-            @SuppressLint("InflateParams")
-            @SingleClick
-            override fun performAction(view: View) {
-                val bottomSheet: View = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_sender_bottom_sheet, null)
-                val recyclerView: RecyclerView = bottomSheet.findViewById(R.id.recyclerView)
+    override fun initTitle(): TitleBar? = null
 
-                WidgetUtils.initGridRecyclerView(recyclerView, 4, DensityUtils.dp2px(1f))
-                val widgetItemAdapter = WidgetItemAdapter(SENDER_FRAGMENT_LIST)
-                widgetItemAdapter.setOnItemClickListener(that)
-                recyclerView.adapter = widgetItemAdapter
+    override fun initViews() {
+        val b = binding ?: return
+        b.recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        b.recyclerView.adapter = adapter
 
-                val bottomSheetCloseButton: XUIAlphaTextView = bottomSheet.findViewById(R.id.bottom_sheet_close_button)
-                bottomSheetCloseButton.setOnClickListener { dialog.dismiss() }
+        b.cgSenderStatus.setOnCheckedStateChangeListener { _, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val nextStatus = when (checkedId) {
+                R.id.chip_sender_enabled -> STATUS_ON
+                R.id.chip_sender_disabled -> STATUS_OFF
+                else -> SenderViewModel.STATUS_ALL
+            }
+            if (nextStatus != currentStatus) {
+                currentStatus = nextStatus
+                viewModel.setStatus(currentStatus)
+                adapter.refresh()
+                b.recyclerView.scrollToPosition(0)
+            }
+        }
 
-                dialog.setContentView(bottomSheet)
-                dialog.setCancelable(true)
-                dialog.setCanceledOnTouchOutside(true)
-                dialog.show()
-                WidgetUtils.transparentBottomSheetDialogBackground(dialog)
+        b.fabAddSender.setOnClickListener { showAddChannelSheet() }
+        b.btnEmptyAddSender.setOnClickListener { showAddChannelSheet() }
+
+        b.recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val fab = binding?.fabAddSender ?: return
+                if (dy > 6 && fab.isExtended) {
+                    fab.shrink()
+                } else if (dy < -6 && !fab.isExtended) {
+                    fab.extend()
+                }
             }
         })
-        return titleBar
-    }
-
-    private fun getContainer(): MainActivity? {
-        return activity as MainActivity?
-    }
-
-    /**
-     * 初始化控件
-     */
-    override fun initViews() {
-        val virtualLayoutManager = VirtualLayoutManager(requireContext())
-        binding!!.recyclerView.layoutManager = virtualLayoutManager
-        val viewPool = RecycledViewPool()
-        binding!!.recyclerView.setRecycledViewPool(viewPool)
-        viewPool.setMaxRecycledViews(0, 10)
-
-        binding!!.tabBar.setTabTitles(getStringArray(R.array.status_param_option))
-        binding!!.tabBar.setOnTabClickListener { _, position ->
-            //XToastUtils.toast("点击了$title--$position")
-            //currentStatus = statusValueArray[position]
-            currentStatus = 1 - position //注意：这里刚好相反，可以取巧
-            viewModel.setStatus(currentStatus)
-            adapter.refresh()
-            binding!!.recyclerView.scrollToPosition(0)
-        }
     }
 
     override fun initListeners() {
-        binding!!.recyclerView.adapter = adapter
+        val b = binding ?: return
 
-        //下拉刷新
-        binding!!.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
-            refreshLayout.layout.postDelayed({
-                //adapter!!.refresh()
-                lifecycleScope.launch {
-                    viewModel.setStatus(currentStatus).allSenders.collectLatest { adapter.submitData(it) }
-                }
-                refreshLayout.finishRefresh()
-            }, 200)
+        adapter.addLoadStateListener { loadStates ->
+            val currentBinding = binding ?: return@addLoadStateListener
+            val isEmpty = loadStates.refresh is LoadState.NotLoading && adapter.itemCount == 0
+            currentBinding.layoutEmpty.visibility = if (isEmpty) View.VISIBLE else View.GONE
         }
 
-        binding!!.refreshLayout.autoRefresh()
-    }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.setStatus(currentStatus).allSenders.collectLatest { adapter.submitData(it) }
+        }
 
-    override fun onItemClicked(view: View?, item: Sender) {
-        Log.e(TAG, item.toString())
-        when (view?.id) {
-            R.id.iv_copy -> {
-                PageOption.to(getFragment(item.type))
-                    .setNewActivity(true)
-                    .putLong(KEY_SENDER_ID, item.id)
-                    .putInt(KEY_SENDER_TYPE, item.type)
-                    .putBoolean(KEY_SENDER_CLONE, true)
-                    .open(this)
-            }
-
-            R.id.iv_edit -> {
-                PageOption.to(getFragment(item.type))
-                    .setNewActivity(true)
-                    .putLong(KEY_SENDER_ID, item.id)
-                    .putInt(KEY_SENDER_TYPE, item.type)
-                    .open(this)
-            }
-
-            R.id.iv_delete -> {
-                MaterialDialog.Builder(requireContext())
-                    .title(R.string.delete_sender_title)
-                    .content(R.string.delete_sender_tips)
-                    .positiveText(R.string.lab_yes)
-                    .negativeText(R.string.lab_no)
-                    .onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(item.id)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                    }
-                    .show()
-            }
-
-            else -> {}
+        b.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
+            adapter.refresh()
+            refreshLayout.finishRefresh(300)
         }
     }
 
-    override fun onItemRemove(view: View?, id: Int) {}
+    override fun onDestroyView() {
+        addChannelSheet?.dismiss()
+        addChannelSheet = null
+        super.onDestroyView()
+    }
+
+    @SuppressLint("InflateParams")
+    @SingleClick
+    private fun showAddChannelSheet() {
+        val ctx = requireContext()
+        val sheet = BottomSheetDialog(ctx)
+        val sheetView = LayoutInflater.from(ctx).inflate(R.layout.dialog_sender_bottom_sheet, null)
+        val recyclerView: RecyclerView = sheetView.findViewById(R.id.recyclerView)
+        recyclerView.layoutManager = GridLayoutManager(ctx, 4)
+
+        val widgetItemAdapter = WidgetItemAdapter(buildChannelOptions())
+        widgetItemAdapter.setOnItemClickListener(this)
+        recyclerView.adapter = widgetItemAdapter
+
+        val closeButton: MaterialButton = sheetView.findViewById(R.id.bottom_sheet_close_button)
+        closeButton.setOnClickListener { sheet.dismiss() }
+
+        sheet.setContentView(sheetView)
+        sheet.setCancelable(true)
+        sheet.setCanceledOnTouchOutside(true)
+        sheet.setOnShowListener {
+            sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+        }
+        addChannelSheet?.dismiss()
+        addChannelSheet = sheet
+        sheet.show()
+    }
+
+    override fun onEditClicked(item: Sender) {
+        PageOption.to(getFragment(item.type))
+            .setNewActivity(true)
+            .putLong(KEY_SENDER_ID, item.id)
+            .putInt(KEY_SENDER_TYPE, item.type)
+            .open(this)
+    }
+
+    override fun onCloneClicked(item: Sender) {
+        PageOption.to(getFragment(item.type))
+            .setNewActivity(true)
+            .putLong(KEY_SENDER_ID, item.id)
+            .putInt(KEY_SENDER_TYPE, item.type)
+            .putBoolean(KEY_SENDER_CLONE, true)
+            .open(this)
+    }
+
+    override fun onDeleteClicked(item: Sender) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.delete_sender_title)
+            .setMessage(R.string.delete_sender_tips)
+            .setPositiveButton(R.string.lab_yes) { _, _ ->
+                viewModel.delete(item.id)
+                XToastUtils.success(R.string.delete_sender_toast)
+            }
+            .setNegativeButton(R.string.lab_no, null)
+            .show()
+    }
+
+    override fun onToggleStatus(item: Sender, enabled: Boolean) {
+        val newStatus = if (enabled) STATUS_ON else STATUS_OFF
+        if (item.status == newStatus) return
+        viewModel.updateStatus(item.id, newStatus)
+        XToastUtils.toast(if (enabled) R.string.ui_senders_enabled_toast else R.string.ui_senders_disabled_toast)
+    }
 
     @SingleClick
-    override fun onItemClick(itemView: View, widgetInfo: PageInfo, pos: Int) {
+    override fun onItemClick(itemView: View, item: SenderChannelItem, pos: Int) {
         try {
-            @Suppress("UNCHECKED_CAST")
-            PageOption.to(Class.forName(widgetInfo.classPath) as Class<XPageFragment>) //跳转的fragment
+            PageOption.to(item.fragmentClass)
                 .setNewActivity(true)
-                .putInt(KEY_SENDER_TYPE, pos) //注意：目前刚好是这个顺序而已
+                .putInt(KEY_SENDER_TYPE, item.type)
                 .open(this)
-            dialog.dismiss()
+            addChannelSheet?.dismiss()
         } catch (e: Exception) {
             e.printStackTrace()
             Log.e(TAG, "onItemClick error: ${e.message}")
@@ -357,5 +273,4 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
             else -> DingtalkGroupRobotFragment::class.java
         }
     }
-
 }

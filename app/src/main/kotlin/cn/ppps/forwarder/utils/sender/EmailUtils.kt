@@ -146,7 +146,12 @@ class EmailUtils {
                         val fromAlias = setting.fromEmailAlias.ifEmpty {
                             setting.fromEmail
                         }
-                        val nickname = msgInfo.getTitleForSend(setting.nickname, "", rule?.title ?: "")
+                        val nickname = msgInfo.getTitleForSend(
+                            setting.nickname,
+                            "",
+                            rule?.title ?: "",
+                            useGlobalFallback = false
+                        )
                         setting.recipients.ifEmpty {
                             //兼容旧的设置
                             val emails = setting.toEmail.replace("[,，;；]".toRegex(), ",").trim(',').split(',')

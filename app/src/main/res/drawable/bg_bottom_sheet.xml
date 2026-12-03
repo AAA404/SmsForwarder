@@ -1,6 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <corners
-        android:topLeftRadius="@dimen/config_margin_16dp"
-        android:topRightRadius="@dimen/config_margin_16dp" />
-    <solid android:color="#ffffffff" />
+        android:topLeftRadius="@dimen/radius_hero"
+        android:topRightRadius="@dimen/radius_hero" />
+    <solid android:color="@color/md_surface_container" />
 </shape>

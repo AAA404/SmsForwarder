@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Logs -->
+    <string name="ui_logs_all">全部</string>
+    <string name="ui_logs_sms">短信</string>
+    <string name="ui_logs_call">通话</string>
+    <string name="ui_logs_app">应用通知</string>
+    <string name="ui_logs_cat_sms">短信</string>
+    <string name="ui_logs_cat_call">通话</string>
+    <string name="ui_logs_cat_app">应用</string>
+    <string name="ui_logs_filter_active">已筛选 · 清除</string>
+    <string name="ui_logs_filter_title">筛选转发日志</string>
+    <string name="ui_logs_keepalive_healthy">Root 保活中 · 守护正常 · OOM %1$d</string>
+    <string name="ui_logs_keepalive_healthy_hans">Root 保活中 · 守护正常 · OOM %1$d · HANS 已放行</string>
+    <string name="ui_logs_keepalive_healthy_simple">Root 保活中 · 守护进程运行正常</string>
+    <string name="ui_logs_keepalive_warn_deepsleep">保活需关注 · 检测到睡眠待机断网风险</string>
+    <string name="ui_logs_keepalive_warn_frozen">保活需关注 · 进程处于冻结状态</string>
+    <string name="ui_logs_keepalive_warn_watchdog">保活需关注 · Root 守护进程未运行</string>
+    <string name="ui_logs_keepalive_error_denied">Root 授权失败 · 点击检查保活配置</string>
+    <string name="ui_logs_keepalive_fgs">前台服务运行中 · 点击配置 Root 保活</string>
+    <string name="ui_logs_keepalive_stopped">前台服务未运行 · 点击检查保活设置</string>
+    <string name="ui_logs_detail_title">消息与转发详情</string>
+    <string name="ui_logs_copy_content">复制内容</string>
+    <string name="ui_logs_copied">已复制消息内容</string>
+    <string name="ui_logs_delivery_section">转发记录 (%1$d)</string>
+    <string name="ui_logs_no_delivery">暂无转发通道记录</string>
+    <string name="ui_logs_rematch">重新匹配</string>
+    <string name="ui_logs_resend">重发</string>
+    <string name="ui_logs_delete_item">删除此条</string>
+    <string name="ui_logs_empty_title">暂无转发日志</string>
+    <string name="ui_logs_empty_subtitle">收到符合规则的短信、通话或应用通知后将自动记录在此</string>
+    <string name="ui_logs_empty_filtered_subtitle">当前筛选条件下没有匹配记录</string>
+    <string name="ui_logs_clear_filter">清除筛选</string>
+    <string name="ui_logs_response_empty">无返回内容</string>
+    <string name="ui_logs_action_filter">筛选</string>
+    <string name="ui_logs_action_clear">清空日志</string>
+
+    <!-- Rules & RulesEdit -->
+    <string name="ui_rules_new">新建规则</string>
+    <string name="ui_rules_if_badge">条件</string>
+    <string name="ui_rules_then_empty">未关联发送通道</string>
+    <string name="ui_rules_badge_template">独立模板</string>
+    <string name="ui_rules_badge_silent">免打扰</string>
+    <string name="ui_rules_badge_regex">正则替换</string>
+    <string name="ui_rules_logic_until_fail">失败即停</string>
+    <string name="ui_rules_logic_until_success">成功即停</string>
+    <string name="ui_rules_empty_title">暂无转发规则</string>
+    <string name="ui_rules_empty_subtitle">创建规则以将短信、通话或应用通知自动转发到目标通道</string>
+    <string name="ui_rules_enabled_toast">规则已启用</string>
+    <string name="ui_rules_disabled_toast">规则已停用</string>
+    <string name="ui_rules_section_basics">基本信息</string>
+    <string name="ui_rules_section_if">触发条件 · IF</string>
+    <string name="ui_rules_section_then">目标通道 · THEN</string>
+    <string name="ui_rules_section_template">消息模板与实时预览</string>
+    <string name="ui_rules_section_advanced">高级选项（正则替换与免打扰）</string>
+    <string name="ui_rules_template_follow_global">当前跟随全局模板：%1$s</string>
+    <string name="ui_rules_template_presets_label">快速套用预设</string>
+    <string name="ui_rules_template_preview_title">Bark 通知效果预览</string>
+    <string name="ui_rules_preview_collapsed">锁屏折叠</string>
+    <string name="ui_rules_preview_expanded">全文展开</string>
+    <string name="ui_rules_preview_just_now">刚刚</string>
+    <string name="ui_rules_preview_otp_badge">已自动提取验证码：%1$s（Bark 自动复制）</string>
+    <string name="ui_rules_template_tags_label">点击插入标签</string>
+    <string name="ui_rules_no_sender_hint">请在上方选择至少一个发送通道</string>
+    <string name="ui_rules_silent_days_label">生效星期（全不选表示每天）</string>
+
+    <!-- Senders -->
+    <string name="ui_senders_all">全部</string>
+    <string name="ui_senders_enabled">已启用</string>
+    <string name="ui_senders_disabled">已停用</string>
+    <string name="ui_senders_add">添加通道</string>
+    <string name="ui_senders_empty_title">暂无发送通道</string>
+    <string name="ui_senders_empty_subtitle">添加 Bark、Telegram、邮件或 Webhook 等通道以接收转发消息</string>
+    <string name="ui_senders_sheet_subtitle">常用推送渠道优先展示，点击即可配置</string>
+    <string name="ui_senders_enabled_toast">通道已启用</string>
+    <string name="ui_senders_disabled_toast">通道已停用</string>
+
+    <!-- Common Actions & Sub-pages -->
+    <string name="ui_action_edit">编辑</string>
+    <string name="ui_action_clone">复制</string>
+    <string name="ui_action_delete">删除</string>
+    <string name="ui_action_more">更多操作</string>
+    <string name="ui_apps_user">用户应用</string>
+    <string name="ui_apps_system">系统应用</string>
+    <string name="ui_apps_tap_to_copy">点击任意应用卡片即可复制包名</string>
+    <string name="ui_apps_empty_title">未加载到应用</string>
+    <string name="ui_apps_empty_subtitle">下拉或点击右上角刷新以读取已安装应用列表</string>
+    <string name="ui_clone_title">本地备份与恢复</string>
+    <string name="ui_clone_subtitle">离线导出或导入所有规则、通道与配置为本地 JSON 文件</string>
+    <string name="ui_clone_export_desc">备份当前设备配置到本地 JSON</string>
+    <string name="ui_clone_import_desc">从本地 JSON 恢复配置并重启生效</string>
+    <string name="ui_clone_guide_title">操作说明</string>
+</resources>

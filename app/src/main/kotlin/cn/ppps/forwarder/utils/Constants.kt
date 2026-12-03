@@ -66,6 +66,14 @@ const val SP_EXTRA_SIM1 = "extra_sim1"
 const val SP_EXTRA_SIM2 = "extra_sim2"
 const val SP_ENABLE_SMS_TEMPLATE = "enable_sms_template"
 const val SP_SMS_TEMPLATE = "sms_template"
+const val SP_TITLE_TEMPLATE = "title_template"
+const val SP_TEMPLATE_PRESET_ID = "template_preset_id"
+const val SP_THEME_MODE = "theme_mode"
+
+//主题模式：0=跟随系统, 1=浅色, 2=深色
+const val THEME_MODE_SYSTEM = 0
+const val THEME_MODE_LIGHT = 1
+const val THEME_MODE_DARK = 2
 
 const val SP_DEBUG_MODE = "enable_debug_mode"
 

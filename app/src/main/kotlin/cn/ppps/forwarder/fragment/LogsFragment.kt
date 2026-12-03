@@ -1,18 +1,25 @@
 package cn.ppps.forwarder.fragment
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
 import android.text.InputType
-import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.RadioGroup
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.RecyclerView.RecycledViewPool
-import com.alibaba.android.vlayout.VirtualLayoutManager
+import androidx.paging.LoadState
+import androidx.recyclerview.widget.LinearLayoutManager
 import cn.ppps.forwarder.App.Companion.FORWARD_STATUS_MAP
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.activity.MainActivity
@@ -24,23 +31,29 @@ import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
 import cn.ppps.forwarder.database.viewmodel.MsgViewModel
 import cn.ppps.forwarder.databinding.FragmentLogsBinding
+import cn.ppps.forwarder.service.ForegroundService
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SendUtils
+import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
+import cn.ppps.forwarder.utils.root.FreezeState
+import cn.ppps.forwarder.utils.root.RootKeepAliveManager
+import cn.ppps.forwarder.utils.root.RootKeepAliveStatus
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.scwang.smartrefresh.layout.api.RefreshLayout
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.button.SmoothCheckBox
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import com.xuexiang.xui.widget.picker.widget.TimePickerView
 import com.xuexiang.xui.widget.picker.widget.builder.TimePickerBuilder
 import com.xuexiang.xui.widget.picker.widget.configure.TimePickerType
 import com.xuexiang.xutil.data.DateUtils
-import com.xuexiang.xutil.resource.ResUtils.getColors
-import com.xuexiang.xutil.resource.ResUtils.getStringArray
-import com.xuexiang.xutil.tip.ToastUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -48,21 +61,20 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-
 @Suppress("PrivatePropertyName")
 @Page(name = "转发日志")
 class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnItemClickListener {
 
     private val TAG: String = LogsFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
     private var adapter = MsgPagingAdapter(this)
     private val viewModel by viewModels<MsgViewModel> { BaseViewModelFactory(context) }
-    private var currentType: String = "sms"
+    private var currentType: String = MsgViewModel.TYPE_ALL
 
-    //日志筛选
+    // 日志筛选状态
     private var currentFilter: MutableMap<String, Any> = mutableMapOf()
-    private var logsFilterPopup: MaterialDialog? = null
     private var timePicker: TimePickerView? = null
+    private var keepAliveStatusJob: Job? = null
+    private var detailSheet: BottomSheetDialog? = null
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -71,139 +83,479 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         return FragmentLogsBinding.inflate(inflater, container, false)
     }
 
-    override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false)
-        titleBar!!.setLeftImageResource(R.drawable.ic_action_menu)
-        titleBar!!.setTitle(R.string.menu_logs)
-        titleBar!!.setLeftClickListener { getContainer()?.openMenu() }
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_delete) {
-            @SingleClick
-            override fun performAction(view: View) {
-                MaterialDialog.Builder(requireContext())
-                    .content(if (currentFilter.isEmpty()) R.string.delete_type_log_tips else R.string.delete_filter_log_tips)
-                    .positiveText(R.string.lab_yes)
-                    .negativeText(R.string.lab_no)
-                    .onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        try {
-                            Log.d(TAG, "deleteAll, currentType:$currentType, currentFilter:$currentFilter")
-                            viewModel.setType(currentType).setFilter(currentFilter).deleteAll()
-                            reloadData()
-                            XToastUtils.success(if (currentFilter.isEmpty()) R.string.delete_type_log_toast else R.string.delete_filter_log_toast)
-                        } catch (e: Exception) {
-                            e.message?.let { XToastUtils.error(it) }
-                        }
-                    }
-                    .show()
-            }
-        })
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_filter) {
-            @SingleClick
-            override fun performAction(view: View) {
-                initLogsFilterDialog()
-                logsFilterPopup?.show()
-            }
-        })
-        return titleBar
-    }
+    override fun initTitle(): TitleBar? = null
 
-    private fun getContainer(): MainActivity? {
-        return activity as MainActivity?
-    }
-
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        val virtualLayoutManager = VirtualLayoutManager(requireContext())
-        binding!!.recyclerView.layoutManager = virtualLayoutManager
-        val viewPool = RecycledViewPool()
-        binding!!.recyclerView.setRecycledViewPool(viewPool)
-        viewPool.setMaxRecycledViews(0, 10)
-        binding!!.recyclerView.isFocusableInTouchMode = false
+        val b = binding ?: return
+        b.recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        b.recyclerView.isFocusableInTouchMode = false
+        b.recyclerView.adapter = adapter
 
-        binding!!.tabBar.setTabTitles(getStringArray(R.array.type_param_option))
-        binding!!.tabBar.setOnTabClickListener { _, position ->
-            //XToastUtils.toast("点击了$title--$position")
-            currentType = when (position) {
-                1 -> "call"
-                2 -> "app"
-                else -> "sms"
+        b.cgLogType.setOnCheckedStateChangeListener { _, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val nextType = when (checkedId) {
+                R.id.chip_type_sms -> "sms"
+                R.id.chip_type_call -> "call"
+                R.id.chip_type_app -> "app"
+                else -> MsgViewModel.TYPE_ALL
             }
-            initLogsFilterDialog(true)
-            reloadData()
+            if (nextType != currentType) {
+                currentType = nextType
+                currentFilter = mutableMapOf()
+                updateFilterUi()
+                reloadData()
+            }
         }
+
+        b.chipActiveFilter.setOnClickListener {
+            clearActiveFilter()
+        }
+
+        b.btnEmptyClearFilter.setOnClickListener {
+            clearActiveFilter()
+        }
+
+        b.btnFilter.setOnClickListener {
+            showLogsFilterDialog()
+        }
+
+        b.btnClear.setOnClickListener {
+            confirmClearLogs()
+        }
+
+        b.cardKeepAliveBanner.setOnClickListener {
+            (activity as? MainActivity)?.openKeepAliveSettings()
+        }
+
+        updateFilterUi()
     }
 
     override fun initListeners() {
-        binding!!.recyclerView.adapter = adapter
+        val b = binding ?: return
 
-        //下拉刷新
-        binding!!.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
-            //adapter.refresh()
-            lifecycleScope.launch {
-                viewModel.setType(currentType).setFilter(currentFilter).allMsg.collectLatest { adapter.submitData(it) }
+        adapter.addLoadStateListener { loadStates ->
+            val currentBinding = binding ?: return@addLoadStateListener
+            val isEmpty = loadStates.refresh is LoadState.NotLoading && adapter.itemCount == 0
+            currentBinding.layoutEmpty.visibility = if (isEmpty) View.VISIBLE else View.GONE
+            if (isEmpty) {
+                val filtered = hasActiveFilter()
+                currentBinding.tvEmptySubtitle.setText(
+                    if (filtered) R.string.ui_logs_empty_filtered_subtitle else R.string.ui_logs_empty_subtitle
+                )
+                currentBinding.btnEmptyClearFilter.visibility = if (filtered) View.VISIBLE else View.GONE
             }
-            refreshLayout.finishRefresh()
         }
 
-        binding!!.refreshLayout.autoRefresh()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.setType(currentType).setFilter(currentFilter).allMsg.collectLatest {
+                adapter.submitData(it)
+            }
+        }
+
+        b.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
+            refreshKeepAliveBanner()
+            adapter.refresh()
+            refreshLayout.finishRefresh(300)
+        }
     }
 
-    override fun onItemClicked(view: View?, item: MsgAndLogs) {
-        Log.d(TAG, "item: $item")
+    override fun onResume() {
+        super.onResume()
+        refreshKeepAliveBanner()
+    }
 
-        val detailStr = StringBuilder()
-        detailStr.append(getString(R.string.from)).append(item.msg.from).append("\n\n")
-        if (!TextUtils.isEmpty(item.msg.simInfo)) {
-            if (item.msg.type == "app") {
-                detailStr.append(getString(R.string.title)).append(item.msg.simInfo).append("\n\n")
-                detailStr.append(getString(R.string.msg)).append(item.msg.content).append("\n\n")
+    override fun onDestroyView() {
+        keepAliveStatusJob?.cancel()
+        keepAliveStatusJob = null
+        detailSheet?.dismiss()
+        detailSheet = null
+        timePicker?.dismiss()
+        timePicker = null
+        super.onDestroyView()
+    }
+
+    private fun refreshKeepAliveBanner() {
+        val b = binding ?: return
+        val ctx = context ?: return
+        keepAliveStatusJob?.cancel()
+
+        if (!SettingUtils.enableRootKeepAlive) {
+            if (ForegroundService.isRunning) {
+                applyKeepAliveBannerStyle(
+                    bgColorRes = R.color.md_surface_container_low,
+                    fgColorRes = R.color.md_on_surface_variant,
+                    text = getString(R.string.ui_logs_keepalive_fgs)
+                )
             } else {
-                detailStr.append(getString(R.string.msg)).append(item.msg.content).append("\n\n")
-                detailStr.append(getString(R.string.slot)).append(item.msg.simInfo).append("\n\n")
+                applyKeepAliveBannerStyle(
+                    bgColorRes = R.color.status_warning_container,
+                    fgColorRes = R.color.status_warning_on,
+                    text = getString(R.string.ui_logs_keepalive_stopped)
+                )
+            }
+            return
+        }
+
+        val appCtx = ctx.applicationContext
+        keepAliveStatusJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val status: RootKeepAliveStatus = RootKeepAliveManager.queryStatus(appCtx, useRoot = true)
+                if (!isAdded || binding == null) return@launch
+                bindRootKeepAliveBanner(status)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.w(TAG, "refreshKeepAliveBanner failed: ${t.message}")
             }
         }
-        @SuppressLint("SimpleDateFormat") val utcFormatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-        detailStr.append(getString(R.string.time)).append(DateUtils.date2String(item.msg.time, utcFormatter))
+    }
 
-        MaterialDialog.Builder(requireContext())
-            .iconRes(item.msg.simImageId)
-            .title(R.string.details)
-            .content(detailStr.toString())
-            .cancelable(true)
-            .positiveText(R.string.del)
-            .onPositive { _: MaterialDialog?, _: DialogAction? ->
-                viewModel.delete(item.msg.id)
-                XToastUtils.success(R.string.delete_log_toast)
+    private fun bindRootKeepAliveBanner(status: RootKeepAliveStatus) {
+        when {
+            !status.rootGranted -> {
+                applyKeepAliveBannerStyle(
+                    bgColorRes = R.color.status_error_container,
+                    fgColorRes = R.color.status_error_on,
+                    text = getString(R.string.ui_logs_keepalive_error_denied)
+                )
             }
-            .neutralText(R.string.rematch)
-            .neutralColor(getColors(R.color.red))
-            .onNeutral { _: MaterialDialog?, _: DialogAction? ->
-                XToastUtils.toast(R.string.rematch_toast)
-                SendUtils.rematchSendMsg(item)
+
+            status.freezeState == FreezeState.FROZEN -> {
+                applyKeepAliveBannerStyle(
+                    bgColorRes = R.color.status_warning_container,
+                    fgColorRes = R.color.status_warning_on,
+                    text = getString(R.string.ui_logs_keepalive_warn_frozen)
+                )
             }
+
+            SettingUtils.enableRootWatchdog && !status.watchdogRunning -> {
+                applyKeepAliveBannerStyle(
+                    bgColorRes = R.color.status_warning_container,
+                    fgColorRes = R.color.status_warning_on,
+                    text = getString(R.string.ui_logs_keepalive_warn_watchdog)
+                )
+            }
+
+            status.oemDeepSleepNetworkCut == true -> {
+                applyKeepAliveBannerStyle(
+                    bgColorRes = R.color.status_warning_container,
+                    fgColorRes = R.color.status_warning_on,
+                    text = getString(R.string.ui_logs_keepalive_warn_deepsleep)
+                )
+            }
+
+            else -> {
+                val oom = status.oomScoreAdj
+                val healthyText = when {
+                    oom != null && status.oemHansKeepAliveActive == true ->
+                        getString(R.string.ui_logs_keepalive_healthy_hans, oom)
+
+                    oom != null ->
+                        getString(R.string.ui_logs_keepalive_healthy, oom)
+
+                    else ->
+                        getString(R.string.ui_logs_keepalive_healthy_simple)
+                }
+                applyKeepAliveBannerStyle(
+                    bgColorRes = R.color.status_success_container,
+                    fgColorRes = R.color.status_success_on,
+                    text = healthyText
+                )
+            }
+        }
+    }
+
+    private fun applyKeepAliveBannerStyle(bgColorRes: Int, fgColorRes: Int, text: String) {
+        val b = binding ?: return
+        val ctx = context ?: return
+        val bgColor = ContextCompat.getColor(ctx, bgColorRes)
+        val fgColor = ContextCompat.getColor(ctx, fgColorRes)
+        b.cardKeepAliveBanner.setCardBackgroundColor(bgColor)
+        b.tvKeepAliveSummary.text = text
+        b.tvKeepAliveSummary.setTextColor(fgColor)
+        b.ivKeepAliveIcon.imageTintList = ColorStateList.valueOf(fgColor)
+        b.ivKeepAliveArrow.imageTintList = ColorStateList.valueOf(fgColor)
+    }
+
+    private fun confirmClearLogs() {
+        val hasFilter = hasActiveFilter()
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.ui_logs_action_clear)
+            .setMessage(if (!hasFilter) R.string.delete_type_log_tips else R.string.delete_filter_log_tips)
+            .setPositiveButton(R.string.lab_yes) { _, _ ->
+                try {
+                    Log.d(TAG, "deleteAll, currentType:$currentType, currentFilter:$currentFilter")
+                    viewModel.setType(currentType).setFilter(currentFilter).deleteAll()
+                    reloadData()
+                    XToastUtils.success(
+                        if (!hasFilter) R.string.delete_type_log_toast else R.string.delete_filter_log_toast
+                    )
+                } catch (e: Exception) {
+                    e.message?.let { XToastUtils.error(it) }
+                }
+            }
+            .setNegativeButton(R.string.lab_no, null)
             .show()
     }
 
-    override fun onLogsClicked(view: View?, item: LogsDetail) {
+    @SuppressLint("InflateParams")
+    override fun onItemClicked(view: View?, item: MsgAndLogs) {
         Log.d(TAG, "item: $item")
-        val ruleStr = StringBuilder()
-        ruleStr.append(Rule.getRuleMatch(item.type, item.ruleFiled, item.ruleCheck, item.ruleValue, item.ruleSimSlot)).append(item.senderName)
-        val detailStr = StringBuilder()
-        detailStr.append(getString(R.string.rule)).append(ruleStr.toString()).append("\n\n")
-        @SuppressLint("SimpleDateFormat") val utcFormatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-        detailStr.append(getString(R.string.time)).append(DateUtils.date2String(item.time, utcFormatter)).append("\n\n")
-        detailStr.append(getString(R.string.result)).append(FORWARD_STATUS_MAP[item.forwardStatus]).append("\n--------------------\n").append(item.forwardResponse)
+        val ctx = requireContext()
+        val sheet = BottomSheetDialog(ctx)
+        val contentView = LayoutInflater.from(ctx).inflate(R.layout.dialog_log_detail_sheet, null)
+        val msg = item.msg
 
-        MaterialDialog.Builder(requireContext())
-            .title(R.string.details)
-            .content(detailStr.toString())
-            .cancelable(true)
-            .negativeText(R.string.resend)
-            .onNegative { _: MaterialDialog?, _: DialogAction? ->
+        val tvCategory = contentView.findViewById<TextView>(R.id.tv_detail_category)
+        val tvSim = contentView.findViewById<TextView>(R.id.tv_detail_sim)
+        val tvTime = contentView.findViewById<TextView>(R.id.tv_detail_time)
+        val tvTitle = contentView.findViewById<TextView>(R.id.tv_detail_title)
+        val tvSubsource = contentView.findViewById<TextView>(R.id.tv_detail_subsource)
+        val tvContent = contentView.findViewById<TextView>(R.id.tv_detail_content)
+        val btnCopy = contentView.findViewById<MaterialButton>(R.id.btn_copy_content)
+        val btnRematch = contentView.findViewById<MaterialButton>(R.id.btn_rematch)
+        val tvDeliveryHeader = contentView.findViewById<TextView>(R.id.tv_delivery_header)
+        val llDeliveryList = contentView.findViewById<LinearLayout>(R.id.ll_delivery_list)
+        val tvNoDelivery = contentView.findViewById<TextView>(R.id.tv_no_delivery)
+        val btnDelete = contentView.findViewById<MaterialButton>(R.id.btn_delete_log)
+
+        val (catLabelRes, catBgRes, catTextRes) = when (msg.type) {
+            "call" -> Triple(R.string.ui_logs_cat_call, R.color.cat_call_container, R.color.cat_call_on)
+            "app" -> Triple(R.string.ui_logs_cat_app, R.color.cat_app_container, R.color.cat_app_on)
+            else -> Triple(R.string.ui_logs_cat_sms, R.color.cat_sms_container, R.color.cat_sms_on)
+        }
+        tvCategory.setText(catLabelRes)
+        tvCategory.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, catBgRes))
+        tvCategory.setTextColor(ContextCompat.getColor(ctx, catTextRes))
+
+        if (msg.type != "app" && msg.simInfo.isNotBlank()) {
+            tvSim.visibility = View.VISIBLE
+            tvSim.text = msg.simInfo
+        } else {
+            tvSim.visibility = View.GONE
+        }
+
+        val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        tvTime.text = DateUtils.date2String(msg.time, formatter)
+
+        val displayTitle = MsgPagingAdapter.resolveDisplayTitle(msg)
+        tvTitle.text = displayTitle
+        if (msg.type == "app" && msg.from.isNotBlank() && msg.from != displayTitle) {
+            tvSubsource.visibility = View.VISIBLE
+            tvSubsource.text = msg.from
+        } else {
+            tvSubsource.visibility = View.GONE
+        }
+
+        tvContent.text = msg.content
+
+        btnCopy.setOnClickListener {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("smsf_log", msg.content))
+            XToastUtils.success(R.string.ui_logs_copied)
+        }
+
+        btnRematch.setOnClickListener {
+            XToastUtils.toast(R.string.rematch_toast)
+            SendUtils.rematchSendMsg(item)
+            sheet.dismiss()
+        }
+
+        tvDeliveryHeader.text = getString(R.string.ui_logs_delivery_section, item.logsList.size)
+        llDeliveryList.removeAllViews()
+        if (item.logsList.isEmpty()) {
+            tvNoDelivery.visibility = View.VISIBLE
+        } else {
+            tvNoDelivery.visibility = View.GONE
+            item.logsList.forEach { logs ->
+                llDeliveryList.addView(buildDeliveryRecordCard(ctx, logs, formatter) {
+                    sheet.dismiss()
+                })
+            }
+        }
+
+        btnDelete.setOnClickListener {
+            viewModel.delete(msg.id)
+            XToastUtils.success(R.string.delete_log_toast)
+            sheet.dismiss()
+        }
+
+        sheet.setContentView(contentView)
+        sheet.setOnShowListener {
+            sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+        }
+        detailSheet?.dismiss()
+        detailSheet = sheet
+        sheet.show()
+    }
+
+    private fun buildDeliveryRecordCard(
+        ctx: Context,
+        logs: LogsDetail,
+        formatter: SimpleDateFormat,
+        onAfterResend: () -> Unit
+    ): View {
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val card = MaterialCardView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(8)
+            }
+            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.md_surface_card))
+            cardElevation = 0f
+            radius = dp(12).toFloat()
+            strokeWidth = dp(1)
+            strokeColor = ContextCompat.getColor(ctx, R.color.md_outline_variant)
+        }
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+
+        // Top row: icon + sender name + status pill + Resend button
+        val topRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+
+        val ivIcon = ImageView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+            setImageResource(logs.senderImageId)
+        }
+        topRow.addView(ivIcon)
+
+        val tvSender = TextView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(8)
+            }
+            text = logs.senderName.ifBlank { "-" }
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
+        }
+        topRow.addView(tvSender)
+
+        val (bgColorRes, textColorRes) = when (logs.forwardStatus) {
+            2 -> R.color.status_success_container to R.color.status_success_on
+            1 -> R.color.status_warning_container to R.color.status_warning_on
+            else -> R.color.status_error_container to R.color.status_error_on
+        }
+        val tvStatus = TextView(ctx).apply {
+            background = ContextCompat.getDrawable(ctx, R.drawable.bg_pill_badge)
+            backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, bgColorRes))
+            setTextColor(ContextCompat.getColor(ctx, textColorRes))
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            text = FORWARD_STATUS_MAP[logs.forwardStatus] ?: ""
+            textSize = 11f
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        topRow.addView(tvStatus)
+
+        val btnResend = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(8)
+            }
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(32)
+            minimumHeight = dp(32)
+            insetTop = 0
+            insetBottom = 0
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            text = getString(R.string.ui_logs_resend)
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(ctx, R.color.md_primary))
+            strokeColor = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.md_outline_variant))
+            cornerRadius = dp(8)
+            setOnClickListener {
+                XToastUtils.toast(R.string.resend_toast)
+                SendUtils.retrySendMsg(logs.id)
+                onAfterResend()
+            }
+        }
+        topRow.addView(btnResend)
+        container.addView(topRow)
+
+        // Rule + timestamp line
+        val ruleSummary = Rule.getRuleMatch(
+            logs.type,
+            logs.ruleFiled,
+            logs.ruleCheck,
+            logs.ruleValue,
+            logs.ruleSimSlot
+        )
+        val tvMeta = TextView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(6)
+            }
+            text = "${ruleSummary}${logs.senderName} · ${DateUtils.date2String(logs.time, formatter)}"
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
+        }
+        container.addView(tvMeta)
+
+        // Response snippet box
+        val responseText = logs.forwardResponse.trim().ifEmpty { getString(R.string.ui_logs_response_empty) }
+        val tvResp = TextView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(6)
+            }
+            background = ContextCompat.getDrawable(ctx, R.drawable.bg_inner_block)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            text = responseText
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            maxLines = 6
+            setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
+        }
+        container.addView(tvResp)
+
+        card.addView(container)
+        return card
+    }
+
+    override fun onLogsClicked(view: View?, item: LogsDetail) {
+        Log.d(TAG, "logsDetail: $item")
+        val ruleStr = Rule.getRuleMatch(
+            item.type,
+            item.ruleFiled,
+            item.ruleCheck,
+            item.ruleValue,
+            item.ruleSimSlot
+        ) + item.senderName
+        val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        val detailStr = buildString {
+            append(getString(R.string.rule)).append(ruleStr).append("\n\n")
+            append(getString(R.string.time)).append(DateUtils.date2String(item.time, formatter)).append("\n\n")
+            append(getString(R.string.result)).append(FORWARD_STATUS_MAP[item.forwardStatus] ?: "")
+            append("\n──────────\n")
+            append(item.forwardResponse.ifBlank { getString(R.string.ui_logs_response_empty) })
+        }
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(item.senderName.ifBlank { getString(R.string.details) })
+            .setMessage(detailStr)
+            .setPositiveButton(R.string.ui_logs_resend) { _, _ ->
                 XToastUtils.toast(R.string.resend_toast)
                 SendUtils.retrySendMsg(item.id)
             }
+            .setNegativeButton(R.string.bottom_sheet_close, null)
             .show()
     }
 
@@ -212,112 +564,182 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
     private fun reloadData() {
         viewModel.setType(currentType).setFilter(currentFilter)
         adapter.refresh()
-        binding!!.recyclerView.scrollToPosition(0)
+        binding?.recyclerView?.scrollToPosition(0)
     }
 
-    @Suppress("SameParameterValue")
-    private fun initLogsFilterDialog(needInit: Boolean = false) {
-        if (logsFilterPopup == null || needInit) {
-            currentFilter = mutableMapOf()
+    private fun clearActiveFilter() {
+        currentFilter = mutableMapOf()
+        updateFilterUi()
+        reloadData()
+    }
 
-            val logsFilterDialog = View.inflate(requireContext(), R.layout.dialog_logs_filter, null)
-            val layoutTitle = logsFilterDialog.findViewById<LinearLayout>(R.id.layout_title)
-            val layoutSimSlot = logsFilterDialog.findViewById<LinearLayout>(R.id.layout_sim_slot)
-            val layoutCallType = logsFilterDialog.findViewById<LinearLayout>(R.id.layout_call_type)
-            when (currentType) {
-                "app" -> {
-                    layoutTitle.visibility = View.VISIBLE
-                    layoutSimSlot.visibility = View.GONE
-                    layoutCallType.visibility = View.GONE
-                }
+    private fun hasActiveFilter(): Boolean {
+        if (currentFilter.isEmpty()) return false
+        val hasText = listOf("from", "content", "title", "start_time", "end_time").any {
+            currentFilter[it]?.toString()?.isNotBlank() == true
+        }
+        if (hasText) return true
+        val simSlot = (currentFilter["sim_slot"] as? Number)?.toInt() ?: -1
+        if (simSlot != -1) return true
+        val callTypes = currentFilter["call_type"] as? Collection<*>
+        if (!callTypes.isNullOrEmpty()) return true
+        val statuses = currentFilter["forward_status"] as? Collection<*>
+        return !statuses.isNullOrEmpty()
+    }
 
-                "call" -> {
-                    layoutTitle.visibility = View.GONE
-                    layoutSimSlot.visibility = View.VISIBLE
-                    layoutCallType.visibility = View.VISIBLE
-                }
+    private fun updateFilterUi() {
+        val b = binding ?: return
+        val active = hasActiveFilter()
+        b.viewFilterDot.visibility = if (active) View.VISIBLE else View.GONE
+        b.chipActiveFilter.visibility = if (active) View.VISIBLE else View.GONE
+    }
 
-                else -> {
-                    layoutTitle.visibility = View.GONE
-                    layoutSimSlot.visibility = View.VISIBLE
-                    layoutCallType.visibility = View.GONE
-                }
+    @SuppressLint("InflateParams")
+    private fun showLogsFilterDialog() {
+        val ctx = requireContext()
+        val filterView = LayoutInflater.from(ctx).inflate(R.layout.dialog_logs_filter, null)
+
+        val layoutTitle = filterView.findViewById<View>(R.id.layout_title)
+        val layoutSimSlot = filterView.findViewById<View>(R.id.layout_sim_slot)
+        val layoutCallType = filterView.findViewById<View>(R.id.layout_call_type)
+
+        when (currentType) {
+            "app" -> {
+                layoutTitle.visibility = View.VISIBLE
+                layoutSimSlot.visibility = View.GONE
+                layoutCallType.visibility = View.GONE
             }
 
-            val scbCallType1 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_call_type1)
-            val scbCallType2 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_call_type2)
-            val scbCallType3 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_call_type3)
-            val scbCallType4 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_call_type4)
-            val scbCallType5 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_call_type5)
-            val scbCallType6 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_call_type6)
-            val etFrom = logsFilterDialog.findViewById<EditText>(R.id.et_from)
-            val etContent = logsFilterDialog.findViewById<EditText>(R.id.et_content)
-            val etTitle = logsFilterDialog.findViewById<EditText>(R.id.et_title)
-            val rgSimSlot = logsFilterDialog.findViewById<RadioGroup>(R.id.rg_sim_slot)
-            val etStartTime = logsFilterDialog.findViewById<EditText>(R.id.et_start_time)
-            val scbForwardStatus0 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_forward_status_0)
-            val scbForwardStatus1 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_forward_status_1)
-            val scbForwardStatus2 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_forward_status_2)
-            etStartTime.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    showTimePicker(etStartTime.text.toString().trim(), getString(R.string.start_time), etStartTime)
-                } else {
-                    timePicker?.dismiss()
-                }
-            }
-            val etEndTime = logsFilterDialog.findViewById<EditText>(R.id.et_end_time)
-            etEndTime.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    showTimePicker(etEndTime.text.toString().trim(), getString(R.string.end_time), etEndTime)
-                } else {
-                    timePicker?.dismiss()
-                }
+            "call" -> {
+                layoutTitle.visibility = View.GONE
+                layoutSimSlot.visibility = View.VISIBLE
+                layoutCallType.visibility = View.VISIBLE
             }
 
-            logsFilterPopup = MaterialDialog.Builder(requireContext())
-                .iconRes(android.R.drawable.ic_menu_search)
-                .title(R.string.menu_logs)
-                .customView(logsFilterDialog, true)
-                .cancelable(false)
-                .autoDismiss(false)
-                .neutralText(R.string.reset)
-                .neutralColor(getColors(R.color.darkGrey))
-                .onNeutral { dialog: MaterialDialog?, _: DialogAction? ->
-                    dialog?.dismiss()
-                    currentFilter = mutableMapOf()
-                    logsFilterPopup = null
-                    reloadData()
-                }.positiveText(R.string.search).onPositive { dialog: MaterialDialog?, _: DialogAction? ->
-                    currentFilter = mutableMapOf()
-                    currentFilter["from"] = etFrom.text.toString().trim()
-                    currentFilter["content"] = etContent.text.toString().trim()
-                    currentFilter["title"] = etTitle.text.toString().trim()
-                    currentFilter["start_time"] = etStartTime.text.toString().trim()
-                    currentFilter["end_time"] = etEndTime.text.toString().trim()
-                    currentFilter["sim_slot"] = if (currentType == "app") -1 else when (rgSimSlot.checkedRadioButtonId) {
-                        R.id.rb_sim_slot_1 -> 0
-                        R.id.rb_sim_slot_2 -> 1
+            "sms" -> {
+                layoutTitle.visibility = View.GONE
+                layoutSimSlot.visibility = View.VISIBLE
+                layoutCallType.visibility = View.GONE
+            }
+
+            else -> {
+                // TYPE_ALL: show title, sim slot, and call types
+                layoutTitle.visibility = View.VISIBLE
+                layoutSimSlot.visibility = View.VISIBLE
+                layoutCallType.visibility = View.VISIBLE
+            }
+        }
+
+        val etFrom = filterView.findViewById<EditText>(R.id.et_from)
+        val etTitle = filterView.findViewById<EditText>(R.id.et_title)
+        val etContent = filterView.findViewById<EditText>(R.id.et_content)
+        val etStartTime = filterView.findViewById<EditText>(R.id.et_start_time)
+        val etEndTime = filterView.findViewById<EditText>(R.id.et_end_time)
+        val cgSimSlot = filterView.findViewById<ChipGroup>(R.id.cg_sim_slot)
+
+        val chipCallType1 = filterView.findViewById<Chip>(R.id.chip_call_type1)
+        val chipCallType2 = filterView.findViewById<Chip>(R.id.chip_call_type2)
+        val chipCallType3 = filterView.findViewById<Chip>(R.id.chip_call_type3)
+        val chipCallType4 = filterView.findViewById<Chip>(R.id.chip_call_type4)
+        val chipCallType5 = filterView.findViewById<Chip>(R.id.chip_call_type5)
+        val chipCallType6 = filterView.findViewById<Chip>(R.id.chip_call_type6)
+
+        val chipStatus0 = filterView.findViewById<Chip>(R.id.chip_forward_status_0)
+        val chipStatus1 = filterView.findViewById<Chip>(R.id.chip_forward_status_1)
+        val chipStatus2 = filterView.findViewById<Chip>(R.id.chip_forward_status_2)
+
+        // Restore active filter values
+        etFrom.setText(currentFilter["from"]?.toString().orEmpty())
+        etTitle.setText(currentFilter["title"]?.toString().orEmpty())
+        etContent.setText(currentFilter["content"]?.toString().orEmpty())
+        etStartTime.setText(currentFilter["start_time"]?.toString().orEmpty())
+        etEndTime.setText(currentFilter["end_time"]?.toString().orEmpty())
+
+        when ((currentFilter["sim_slot"] as? Number)?.toInt() ?: -1) {
+            0 -> cgSimSlot.check(R.id.chip_sim_slot_1)
+            1 -> cgSimSlot.check(R.id.chip_sim_slot_2)
+            else -> cgSimSlot.check(R.id.chip_sim_slot_0)
+        }
+
+        val savedCallTypes = (currentFilter["call_type"] as? Collection<*>)
+            ?.mapNotNull { (it as? Number)?.toInt() }
+            ?.toSet()
+            .orEmpty()
+        chipCallType1.isChecked = 1 in savedCallTypes
+        chipCallType2.isChecked = 2 in savedCallTypes
+        chipCallType3.isChecked = 3 in savedCallTypes
+        chipCallType4.isChecked = 4 in savedCallTypes
+        chipCallType5.isChecked = 5 in savedCallTypes
+        chipCallType6.isChecked = 6 in savedCallTypes
+
+        val savedStatuses = (currentFilter["forward_status"] as? Collection<*>)
+            ?.mapNotNull { (it as? Number)?.toInt() }
+            ?.toSet()
+            .orEmpty()
+        chipStatus0.isChecked = 0 in savedStatuses
+        chipStatus1.isChecked = 1 in savedStatuses
+        chipStatus2.isChecked = 2 in savedStatuses
+
+        etStartTime.setOnClickListener {
+            showTimePicker(etStartTime.text.toString().trim(), getString(R.string.start_time), etStartTime)
+        }
+        etEndTime.setOnClickListener {
+            showTimePicker(etEndTime.text.toString().trim(), getString(R.string.end_time), etEndTime)
+        }
+
+        val scrollWrapper = androidx.core.widget.NestedScrollView(ctx).apply {
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, (8 * resources.displayMetrics.density).toInt(), pad, 0)
+            addView(filterView)
+        }
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.ui_logs_filter_title)
+            .setView(scrollWrapper)
+            .setNeutralButton(R.string.reset) { _, _ ->
+                clearActiveFilter()
+            }
+            .setNegativeButton(R.string.bottom_sheet_close, null)
+            .setPositiveButton(R.string.search) { _, _ ->
+                val nextFilter = mutableMapOf<String, Any>()
+                etFrom.text.toString().trim().takeIf { it.isNotEmpty() }?.let { nextFilter["from"] = it }
+                etContent.text.toString().trim().takeIf { it.isNotEmpty() }?.let { nextFilter["content"] = it }
+                if (currentType == "app" || MsgViewModel.isAllType(currentType)) {
+                    etTitle.text.toString().trim().takeIf { it.isNotEmpty() }?.let { nextFilter["title"] = it }
+                }
+                etStartTime.text.toString().trim().takeIf { it.isNotEmpty() }?.let { nextFilter["start_time"] = it }
+                etEndTime.text.toString().trim().takeIf { it.isNotEmpty() }?.let { nextFilter["end_time"] = it }
+                if (currentType != "app") {
+                    val slot = when (cgSimSlot.checkedChipId) {
+                        R.id.chip_sim_slot_1 -> 0
+                        R.id.chip_sim_slot_2 -> 1
                         else -> -1
                     }
-                    if (currentType == "call") {
-                        currentFilter["call_type"] = mutableListOf<Int>().apply {
-                            if (scbCallType1.isChecked) add(1)
-                            if (scbCallType2.isChecked) add(2)
-                            if (scbCallType3.isChecked) add(3)
-                            if (scbCallType4.isChecked) add(4)
-                            if (scbCallType5.isChecked) add(5)
-                            if (scbCallType6.isChecked) add(6)
-                        }
+                    if (slot != -1) nextFilter["sim_slot"] = slot
+                }
+                if (currentType == "call" || MsgViewModel.isAllType(currentType)) {
+                    val callTypes = mutableListOf<Int>().apply {
+                        if (chipCallType1.isChecked) add(1)
+                        if (chipCallType2.isChecked) add(2)
+                        if (chipCallType3.isChecked) add(3)
+                        if (chipCallType4.isChecked) add(4)
+                        if (chipCallType5.isChecked) add(5)
+                        if (chipCallType6.isChecked) add(6)
                     }
-                    currentFilter["forward_status"] = mutableListOf<Int>().apply {
-                        if (scbForwardStatus0.isChecked) add(0)
-                        if (scbForwardStatus1.isChecked) add(1)
-                        if (scbForwardStatus2.isChecked) add(2)
-                    }
-                    reloadData()
-                    dialog?.dismiss()
-                }.build()
-        }
+                    if (callTypes.isNotEmpty()) nextFilter["call_type"] = callTypes
+                }
+                val statuses = mutableListOf<Int>().apply {
+                    if (chipStatus0.isChecked) add(0)
+                    if (chipStatus1.isChecked) add(1)
+                    if (chipStatus2.isChecked) add(2)
+                }
+                if (statuses.isNotEmpty()) nextFilter["forward_status"] = statuses
+
+                currentFilter = nextFilter
+                updateFilterUi()
+                reloadData()
+            }
+            .show()
     }
 
     private fun showTimePicker(time: String, title: String, et: EditText) {
@@ -325,21 +747,19 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         val calendar: Calendar = Calendar.getInstance()
         calendar.time = try {
             if (time.isEmpty()) Date() else DateUtils.string2Date(time, DateUtils.yyyyMMddHHmmss.get())
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Date()
         }
         timePicker = TimePickerBuilder(context) { date, _ ->
-            ToastUtils.toast(DateUtils.date2String(date, DateUtils.yyyyMMddHHmmss.get()))
             et.setText(DateUtils.date2String(date, DateUtils.yyyyMMddHHmmss.get()))
         }
             .setTimeSelectChangeListener { date ->
-                Log.i("pvTime", "onTimeSelectChanged")
                 et.setText(DateUtils.date2String(date, DateUtils.yyyyMMddHHmmss.get()))
             }
             .setType(TimePickerType.ALL)
             .setTitleText(title)
             .isDialog(true)
-            .setOutSideCancelable(false)
+            .setOutSideCancelable(true)
             .setDate(calendar)
             .build()
         timePicker?.show(false)

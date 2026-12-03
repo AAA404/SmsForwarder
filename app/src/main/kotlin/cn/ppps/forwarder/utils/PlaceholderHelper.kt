@@ -41,7 +41,7 @@ class PlaceholderHelper private constructor() {
                     summaryAnimation2.duration = 400
                     return getAnimationRectanglePlaceholder(view, summaryAnimation2, placeHolderColor, 5)
                 }
-                R.id.iv_app_icon, R.id.iv_image, R.id.iv_sim_image, R.id.iv_copy -> {
+                R.id.iv_app_icon, R.id.iv_image -> {
                     val imageAnimation: Animation = ScaleAnimation(0.5f, 1f, 0.5f, 1f, Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f)
                     imageAnimation.duration = 800
                     return getAnimationOvalPlaceholder(view, imageAnimation, placeHolderColor)

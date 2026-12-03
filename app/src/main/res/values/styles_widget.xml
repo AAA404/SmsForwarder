@@ -22,9 +22,9 @@
         <item name="sRightIconMarginRight">0dp</item>
         <item name="sLeftIconMarginLeft">0dp</item>
         <item name="sLeftTextSize">?attr/xui_config_size_content_text</item>
-        <item name="sLeftTextColor">@color/xui_config_color_title_text</item>
-        <item name="sCenterTextColor">@color/xui_config_color_black</item>
-        <item name="sRightTextColor">@color/xui_config_color_explain_text</item>
+        <item name="sLeftTextColor">@color/md_on_surface</item>
+        <item name="sCenterTextColor">@color/md_on_surface</item>
+        <item name="sRightTextColor">@color/md_on_surface_variant</item>
         <item name="sRightTextSize">?attr/xui_config_size_content_text</item>
     </style>
 
@@ -59,10 +59,11 @@
     </style>
 
     <style name="XUILayout">
-        <item name="xui_borderWidth">0dp</item>
-        <item name="xui_radius">8dp</item>
-        <item name="xui_shadowElevation">6dp</item>
-        <item name="android:background">@color/xui_config_color_white</item>
+        <item name="xui_borderWidth">1dp</item>
+        <item name="xui_borderColor">@color/md_outline_variant</item>
+        <item name="xui_radius">@dimen/radius_card</item>
+        <item name="xui_shadowElevation">0dp</item>
+        <item name="android:background">@color/md_surface_card</item>
     </style>
 
     <!-- SwitchButton -->
@@ -74,31 +75,30 @@
     </style>
 
     <style name="BarStyle">
-        <item name="android:layout_marginTop">5dp</item>
-        <item name="android:layout_marginStart">5dp</item>
-        <item name="android:layout_marginEnd">5dp</item>
-        <item name="android:padding">10dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:layout_marginStart">12dp</item>
+        <item name="android:layout_marginEnd">12dp</item>
+        <item name="android:padding">12dp</item>
         <item name="android:background">@drawable/rounded_background</item>
         <item name="android:gravity">center_vertical</item>
-        <!--<item name="android:orientation">horizontal</item>-->
     </style>
 
     <style name="BarStyle.Switch">
-        <item name="android:layout_marginTop">5dp</item>
-        <item name="android:layout_marginStart">5dp</item>
-        <item name="android:layout_marginEnd">5dp</item>
-        <item name="android:paddingStart">10dp</item>
-        <item name="android:paddingEnd">5dp</item>
-        <item name="android:paddingTop">10dp</item>
-        <item name="android:paddingBottom">10dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:layout_marginStart">12dp</item>
+        <item name="android:layout_marginEnd">12dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
         <item name="android:background">@drawable/rounded_background</item>
         <item name="android:gravity">center_vertical</item>
     </style>
 
     <style name="BarStyle.NoMT">
-        <item name="android:layout_marginStart">5dp</item>
-        <item name="android:layout_marginEnd">5dp</item>
-        <item name="android:padding">10dp</item>
+        <item name="android:layout_marginStart">12dp</item>
+        <item name="android:layout_marginEnd">12dp</item>
+        <item name="android:padding">12dp</item>
         <item name="android:background">@drawable/rounded_background</item>
         <item name="android:gravity">center_vertical</item>
     </style>
@@ -106,10 +106,10 @@
     <style name="BarTitleStyle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginStart">5dp</item>
-        <item name="android:layout_marginTop">10dp</item>
-        <item name="android:layout_marginEnd">5dp</item>
-        <item name="android:gravity">bottom</item>
+        <item name="android:layout_marginStart">16dp</item>
+        <item name="android:layout_marginTop">14dp</item>
+        <item name="android:layout_marginEnd">16dp</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:orientation">horizontal</item>
     </style>
 
@@ -120,10 +120,10 @@
     <style name="insertButtonStyle">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:paddingTop">3dp</item>
-        <item name="android:paddingBottom">3dp</item>
-        <item name="android:textColor">@color/white</item>
-        <item name="android:background">@color/colorBlueGrey</item>
+        <item name="android:paddingTop">5dp</item>
+        <item name="android:paddingBottom">5dp</item>
+        <item name="android:textColor">@color/md_on_primary_container</item>
+        <item name="android:background">@drawable/rounded_button</item>
         <item name="android:gravity">center</item>
         <item name="android:layout_weight">1</item>
         <item name="android:minWidth">0dp</item>
@@ -172,18 +172,17 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">30dp</item>
         <item name="android:singleLine">true</item>
-        <!--<item name="android:textSize">@dimen/text_size_small</item>-->
         <item name="android:button">@drawable/custom_radio_button</item>
     </style>
 
     <style name="TabLayoutStyle" parent="Base.Widget.Design.TabLayout">
-        <item name="tabIndicatorColor">#299EE3</item>
+        <item name="tabIndicatorColor">@color/md_primary</item>
         <item name="tabIndicatorHeight">2dp</item>
         <item name="tabPaddingStart">12dp</item>
         <item name="tabPaddingEnd">12dp</item>
         <item name="tabTextAppearance">@style/TabText</item>
-        <item name="tabSelectedTextColor">#299EE3</item>
-        <item name="tabTextColor">@color/xui_config_color_gray_6</item>
+        <item name="tabSelectedTextColor">@color/md_primary</item>
+        <item name="tabTextColor">@color/md_on_surface_variant</item>
     </style>
 
     <style name="TabText" parent="TextAppearance.Design.Tab">
@@ -194,6 +193,18 @@
     <style name="TabText.Explain">
         <item name="android:textColor">@color/selector_tab_text_color</item>
         <item name="android:textSize">?attr/xui_config_size_explain_text</item>
+    </style>
+
+    <!-- DayNight override for XUI MaterialSpinner across sender fragments -->
+    <style name="Material.SpinnerStyle" parent="@style/Widget.AppCompat.Spinner">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">?attr/ms_item_height_size</item>
+        <item name="android:textSize">?attr/xui_config_size_spinner_text</item>
+        <item name="android:textColor">@color/md_on_surface</item>
+        <item name="ms_dropdown_height">wrap_content</item>
+        <item name="ms_text_color">@color/md_on_surface</item>
+        <item name="ms_background_selector">@drawable/rounded_background</item>
+        <item name="ms_dropdown_bg">@drawable/rounded_background</item>
     </style>
 
 </resources>

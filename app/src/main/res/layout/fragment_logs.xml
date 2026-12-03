@@ -4,45 +4,293 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/xui_config_color_background"
-    android:orientation="vertical"
-    tools:ignore="Overdraw">
+    android:background="@color/md_surface"
+    android:orientation="vertical">
 
-    <com.xuexiang.xui.widget.tabbar.EasyIndicator
-        android:id="@+id/tabBar"
+    <!-- Material 3 Surface Top App Bar -->
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        style="@style/Widget.SmsF.TopAppBar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        app:contentInsetEnd="8dp"
+        app:contentInsetStart="@dimen/spacing_screen"
+        app:title="@string/menu_logs">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_gravity="end|center_vertical"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/btn_filter"
+                android:layout_width="@dimen/touch_target_min"
+                android:layout_height="@dimen/touch_target_min"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/ui_logs_action_filter"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_filter_list"
+                    app:tint="@color/md_on_surface"
+                    tools:ignore="ContentDescription" />
+
+                <View
+                    android:id="@+id/view_filter_dot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_pill_badge"
+                    android:backgroundTint="@color/md_primary"
+                    android:visibility="gone" />
+
+            </FrameLayout>
+
+            <ImageButton
+                android:id="@+id/btn_clear"
+                android:layout_width="@dimen/touch_target_min"
+                android:layout_height="@dimen/touch_target_min"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/ui_logs_action_clear"
+                android:src="@drawable/ic_delete_outline"
+                app:tint="@color/md_on_surface_variant" />
+
+        </LinearLayout>
+
+    </com.google.android.material.appbar.MaterialToolbar>
+
+    <!-- Compact Live Keep-Alive Status Header Strip (tappable -> Settings Keep-Alive Hero) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_keep_alive_banner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        app:indicator_height="42dp"
-        app:indicator_line_height="2dp"
-        app:indicator_line_show="true"
-        app:indicator_textSize="@dimen/text_size_medium"
-        app:indicator_width="0dp" />
+        android:layout_marginStart="@dimen/spacing_screen"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="@dimen/spacing_screen"
+        android:layout_marginBottom="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        app:cardBackgroundColor="@color/md_surface_container_low"
+        app:cardCornerRadius="14dp"
+        app:cardElevation="0dp"
+        app:rippleColor="@color/md_ripple"
+        app:strokeWidth="0dp">
 
-    <com.scwang.smartrefresh.layout.SmartRefreshLayout
-        android:id="@+id/refreshLayout"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:srlEnableAutoLoadMore="true"
-        app:srlEnableLoadMore="false">
-
-        <com.scwang.smartrefresh.header.MaterialHeader
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="10dp">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/recyclerView"
+            <ImageView
+                android:id="@+id/iv_keep_alive_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/ic_shield_check"
+                app:tint="@color/md_on_surface_variant"
+                tools:ignore="ContentDescription" />
+
+            <TextView
+                android:id="@+id/tv_keep_alive_summary"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/ui_logs_keepalive_fgs"
+                android:textColor="@color/md_on_surface_variant"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/iv_keep_alive_arrow"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginStart="6dp"
+                android:src="@drawable/ic_arrow_forward_small"
+                app:tint="@color/md_on_surface_variant"
+                tools:ignore="ContentDescription" />
+
+        </LinearLayout>
+
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Category Filter Chips -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:paddingStart="@dimen/spacing_screen"
+        android:paddingEnd="@dimen/spacing_screen"
+        android:paddingBottom="6dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/cg_log_type"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="8dp"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_type_all"
+                    style="@style/Widget.SmsF.FilterChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="@string/ui_logs_all" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_type_sms"
+                    style="@style/Widget.SmsF.FilterChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/ui_logs_sms" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_type_call"
+                    style="@style/Widget.SmsF.FilterChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/ui_logs_call" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_type_app"
+                    style="@style/Widget.SmsF.FilterChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/ui_logs_app" />
+
+            </com.google.android.material.chip.ChipGroup>
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_active_filter"
+                style="@style/Widget.SmsF.AssistChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/ui_logs_filter_active"
+                android:textColor="@color/md_on_primary_container"
+                android:visibility="gone"
+                app:chipBackgroundColor="@color/md_primary_container"
+                app:chipStrokeWidth="0dp" />
+
+        </LinearLayout>
+
+    </HorizontalScrollView>
+
+    <!-- List + Empty State Container -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <com.scwang.smartrefresh.layout.SmartRefreshLayout
+            android:id="@+id/refreshLayout"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:overScrollMode="never"
-            android:paddingBottom="@dimen/config_padding_5dp"
-            tools:listitem="@layout/adapter_logs_card_view_list_item" />
+            app:srlEnableAutoLoadMore="true"
+            app:srlEnableLoadMore="false">
 
-        <!-- TODO:注意修改包名时，这里也需要修改 -->
-        <cn.ppps.forwarder.widget.MaterialFooter
+            <com.scwang.smartrefresh.header.MaterialHeader
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recyclerView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingTop="4dp"
+                android:paddingBottom="20dp"
+                tools:listitem="@layout/adapter_logs_card_view_list_item" />
+
+            <cn.ppps.forwarder.widget.MaterialFooter
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+        </com.scwang.smartrefresh.layout.SmartRefreshLayout>
+
+        <!-- Empty State -->
+        <LinearLayout
+            android:id="@+id/layout_empty"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="32dp"
+            android:visibility="gone">
 
-    </com.scwang.smartrefresh.layout.SmartRefreshLayout>
+            <FrameLayout
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="@drawable/bg_pill_badge"
+                android:backgroundTint="@color/md_surface_container_high">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_nav_logs"
+                    app:tint="@color/md_on_surface_variant"
+                    tools:ignore="ContentDescription" />
+
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tv_empty_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/ui_logs_empty_title"
+                android:textColor="@color/md_on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_empty_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:lineSpacingExtra="2dp"
+                android:text="@string/ui_logs_empty_subtitle"
+                android:textColor="@color/md_on_surface_variant"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_empty_clear_filter"
+                style="@style/Widget.SmsF.Button.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/ui_logs_clear_filter"
+                android:visibility="gone" />
+
+        </LinearLayout>
+
+    </FrameLayout>
 
 </LinearLayout>

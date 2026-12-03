@@ -1,10 +1,13 @@
 package cn.ppps.forwarder.fragment.senders
 
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
+import com.google.android.material.chip.Chip
 import com.google.gson.Gson
 import cn.ppps.forwarder.App.Companion.BARK_ENCRYPTION_ALGORITHM_MAP
 import cn.ppps.forwarder.App.Companion.BARK_LEVEL_MAP
@@ -25,6 +28,7 @@ import cn.ppps.forwarder.utils.KEY_SENDER_TEST
 import cn.ppps.forwarder.utils.KEY_SENDER_TYPE
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
+import cn.ppps.forwarder.utils.TemplatePresets
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.sender.BarkUtils
 import com.jeremyliao.liveeventbus.LiveEventBus
@@ -54,6 +58,7 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
     private var mCountDownHelper: CountDownButtonHelper? = null
     private var barkLevel: String = "active" //通知级别
     private var transformation: String = "none" //加密算法
+    private var isUpdatingTitlePresetChip: Boolean = false
 
     @JvmField
     @AutoWired(name = KEY_SENDER_ID)
@@ -123,7 +128,8 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
         }
         binding!!.spEncryptionAlgorithm.selectedIndex = 0
 
-        //创建标签按钮
+        //创建标题预设快捷填充芯片与标签按钮
+        initTitlePresetChips()
         CommonUtils.createTagButtons(requireContext(), binding!!.glTitleTemplate, binding!!.etTitleTemplate)
         CommonUtils.createTagButtons(requireContext(), binding!!.glAutoCopyTemplate, binding!!.etAutoCopyTemplate)
 
@@ -131,6 +137,7 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
         if (senderId <= 0) {
             titleBar?.setSubTitle(getString(R.string.add_sender))
             binding!!.btnDel.setText(R.string.discard)
+            syncTitlePresetChipSelection("")
             return
         }
 
@@ -167,6 +174,7 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                         if (it.key == settingVo.level) binding!!.spLevel.setSelectedItem(it.value)
                     }
                     binding!!.etTitleTemplate.setText(settingVo.title)
+                    syncTitlePresetChipSelection(settingVo.title)
                     BARK_ENCRYPTION_ALGORITHM_MAP.forEach {
                         if (it.value == settingVo.transformation) {
                             transformation = it.value
@@ -287,6 +295,60 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
         }
 
         return BarkSetting(server, group, icon, sound, badge, url, barkLevel, title, transformation, key, iv, call, autoCopy)
+    }
+
+    private fun initTitlePresetChips() {
+        val chipGroup = binding?.cgBarkTitlePresets ?: return
+        chipGroup.removeAllViews()
+        for (preset in TemplatePresets.BARK_TITLE_PRESETS) {
+            val chip = Chip(requireContext()).apply {
+                id = View.generateViewId()
+                text = preset.displayLabel()
+                tag = preset.titleTemplate
+                isCheckable = true
+                isClickable = true
+                setEnsureMinTouchTargetSize(false)
+                setOnClickListener {
+                    isUpdatingTitlePresetChip = true
+                    binding?.etTitleTemplate?.setText(preset.titleTemplate)
+                    binding?.etTitleTemplate?.setSelection(preset.titleTemplate.length)
+                    chipGroup.check(id)
+                    isUpdatingTitlePresetChip = false
+                }
+            }
+            chipGroup.addView(chip)
+        }
+
+        binding?.etTitleTemplate?.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!isUpdatingTitlePresetChip) {
+                    syncTitlePresetChipSelection(s?.toString().orEmpty())
+                }
+            }
+        })
+    }
+
+    private fun syncTitlePresetChipSelection(currentTitle: String) {
+        val chipGroup = binding?.cgBarkTitlePresets ?: return
+        val normalized = currentTitle.trim()
+        var matchedChipId = View.NO_ID
+        for (i in 0 until chipGroup.childCount) {
+            val chip = chipGroup.getChildAt(i) as? Chip ?: continue
+            val template = (chip.tag as? String)?.trim().orEmpty()
+            if (template == normalized) {
+                matchedChipId = chip.id
+                break
+            }
+        }
+        isUpdatingTitlePresetChip = true
+        if (matchedChipId != View.NO_ID) {
+            chipGroup.check(matchedChipId)
+        } else {
+            chipGroup.clearCheck()
+        }
+        isUpdatingTitlePresetChip = false
     }
 
     override fun onDestroyView() {

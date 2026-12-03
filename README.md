@@ -10,8 +10,12 @@
 >   - 可选的 **Cactus** 非 Root 保活回退与距离传感器息屏
 > - **精简移除的非核心模块（Pruned Non-Core）**：
 >   - 移除内网穿透 **Frpc**（含 `frpclib.aar`）、**HttpServer（AndServer）**、**HttpClient 远程控制**、**自动任务（Auto-Tasks）**、**GPS 定位**、**蓝牙扫描**、**短信远程指令**
->   - 移除上游 **友盟统计（UMeng）** 遥测与 **XUpdate** 在线自动更新（避免上报或被上游原版 APK 覆盖）
+>   - 移除冗余的 **SlidingRootNav 侧滑抽屉**、**SplashActivity 启动屏**、**AgentWeb / MarkdownView 内置浏览器** 及上游 **友盟统计（UMeng）** / **XUpdate** / Gitee 帮助 / 赞助 / 协议页面与静态资源（`MainActivity` 直接冷启动，零外部链接与 `ACTION_VIEW` 劫持）
 >   - 移除 **22 项非必要权限** 及传递合并的敏感权限/相机硬件特性声明（`tools:node="remove"`），数据库迁移至 Room v22（`MIGRATION_21_22` 删除 `Frpc`/`Task` 表）
+> - **全新 Material 3 DayNight 界面与内置精简转发模板**：
+>   - **Material 3 深浅色设计系统（`material:1.9.0`）**：基于 `Theme.Material3.DayNight.NoActionBar` 与 Precision Slate-Blue 语义色阶，支持跟随系统 / 浅色 / 深色模式切换；单层 **4 标签 M3 底部导航（日志 / 规则 / 通道 / 设置）**，将应用列表、离线 JSON 备份与精简版本信息收口至「设置 → 工具与数据」
+>   - **现代化信息层级**：日志页新增 **「全部」统一时间流**、类型筛选 Chip 与顶部实时 **保活状态条**（点击直达保活卡片）；设置页采用 M3 分组卡片与顶部 **Root 保活 Hero 状态卡**；规则与通道页采用简洁卡片、直连开关与 M3 BottomSheet / FAB
+>   - **内置 Bark 与多渠道精简模板预设（`TemplatePresets`）**：内置 **极简清爽（Bark 推荐）**、**验证码优先（锁屏直出）**、**结构卡片（多渠道通用）**、**详细运维（多卡多机）** 与 **自定义** 5 套预设（完全兼容旧自定义模板），新增 `{{SENDER_DISPLAY}}`、`{{VERIFY_CODE}}`、`{{VERIFY_CODE_PREFIX}}`、`{{SHORT_TIME}}`、`{{SOURCE_META}}`、`{{TYPE_LABEL}}` 6 个智能标签、全局标题模板、Bark 快捷标题芯片与基于真实引擎的实时锁屏预览，同时修复 `MsgInfo` 复合正则标签替换缺陷
 > - **系统与 16 KB 页面兼容（Android 5.1 – Android 16）**：
 >   - `minSdk` 调整为 **22（Android 5.1+）**，`targetSdk = 33`，并排除仅用于 API < 22 的 4 KB 对齐 `conscrypt-android` JNI 库
 >   - 打包产物为 **100% 纯 Java/Kotlin 单一通用 APK（零 `.so` 原生库）**，原生兼容 Android 15/16 16 KB 页面大小设备（并保留上游 Android 16/17 长短信分段修复）

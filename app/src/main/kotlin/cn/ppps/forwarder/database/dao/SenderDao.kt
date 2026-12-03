@@ -54,6 +54,9 @@ interface SenderDao {
     fun pagingSource(status: Int): PagingSource<Int, Sender>
 
     @Query("SELECT * FROM Sender ORDER BY id DESC")
+    fun pagingSourceAll(): PagingSource<Int, Sender>
+
+    @Query("SELECT * FROM Sender ORDER BY id DESC")
     fun getAll(): Single<List<Sender>>
 
     @Transaction

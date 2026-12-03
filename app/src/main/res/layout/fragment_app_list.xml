@@ -4,50 +4,114 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/md_surface"
     android:orientation="vertical">
 
-    <com.xuexiang.xui.widget.tabbar.EasyIndicator
-        android:id="@+id/tabBar"
+    <!-- Filter Chips + Helper Hint -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        app:indicator_height="42dp"
-        app:indicator_line_height="2dp"
-        app:indicator_line_show="true"
-        app:indicator_textSize="@dimen/text_size_medium"
-        app:indicator_width="0dp" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_screen"
+        android:paddingTop="8dp"
+        android:paddingEnd="@dimen/spacing_screen"
+        android:paddingBottom="6dp">
 
-    <com.scwang.smartrefresh.layout.SmartRefreshLayout
-        android:id="@+id/refreshLayout"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:srlEnableAutoLoadMore="true"
-        app:srlEnableLoadMore="true">
-
-        <com.scwang.smartrefresh.layout.header.ClassicsHeader
-            android:layout_width="match_parent"
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/cg_app_type"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:srlClassicsSpinnerStyle="FixedBehind"
-            app:srlDrawableArrowSize="20dp"
-            app:srlDrawableMarginRight="20dp"
-            app:srlDrawableProgressSize="20dp"
-            app:srlEnableLastTime="true"
-            app:srlFinishDuration="500"
-            app:srlTextSizeTime="10dp"
-            app:srlTextSizeTitle="@dimen/text_size_big"
-            app:srlTextTimeMarginTop="2dp" />
+            app:chipSpacingHorizontal="8dp"
+            app:selectionRequired="true"
+            app:singleLine="true"
+            app:singleSelection="true">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/recyclerView"
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_app_user"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="@string/ui_apps_user" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_app_system"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ui_apps_system" />
+
+        </com.google.android.material.chip.ChipGroup>
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/spacing_screen"
+        android:paddingEnd="@dimen/spacing_screen"
+        android:paddingBottom="8dp"
+        android:text="@string/ui_apps_tap_to_copy"
+        android:textColor="@color/md_on_surface_variant"
+        android:textSize="12sp" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <com.scwang.smartrefresh.layout.SmartRefreshLayout
+            android:id="@+id/refreshLayout"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:overScrollMode="never"
-            tools:listitem="@layout/adapter_app_list_item" />
+            app:srlEnableAutoLoadMore="false"
+            app:srlEnableLoadMore="false">
 
-        <com.scwang.smartrefresh.layout.footer.ClassicsFooter
+            <com.scwang.smartrefresh.header.MaterialHeader
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recyclerView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingTop="2dp"
+                android:paddingBottom="16dp"
+                tools:listitem="@layout/adapter_app_list_item" />
+
+        </com.scwang.smartrefresh.layout.SmartRefreshLayout>
+
+        <LinearLayout
+            android:id="@+id/layout_empty"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="32dp"
+            android:visibility="gone">
 
-    </com.scwang.smartrefresh.layout.SmartRefreshLayout>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ui_apps_empty_title"
+                android:textColor="@color/md_on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="@string/ui_apps_empty_subtitle"
+                android:textColor="@color/md_on_surface_variant"
+                android:textSize="13sp" />
+
+        </LinearLayout>
+
+    </FrameLayout>
 
 </LinearLayout>

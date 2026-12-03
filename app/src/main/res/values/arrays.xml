@@ -1,63 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <string-array name="menu_titles">
-        <item>@string/menu_logs_step</item>
-        <item>@string/menu_rules_step</item>
-        <item>@string/menu_senders_step</item>
-        <item>@string/menu_settings_step</item>
-        <item />
-        <item>@string/menu_apps</item>
-        <item />
-        <item>@string/menu_help</item>
-        <item>@string/menu_about</item>
-    </string-array>
-
-    <array name="menu_icons">
-        <item>@drawable/ic_menu_logs</item>
-        <item>@drawable/ic_menu_rule</item>
-        <item>@drawable/ic_menu_send</item>
-        <item>@drawable/ic_menu_settings</item>
-        <item />
-        <item>@drawable/ic_menu_app</item>
-        <item />
-        <item>@drawable/ic_menu_help</item>
-        <item>@drawable/ic_menu_about</item>
-    </array>
-
-    <string-array name="adBlockUrl">
-        <item>ubmcmm.baidustatic.com</item>
-        <item>gss1.bdstatic.com/</item>
-        <item>cpro2.baidustatic.com</item>
-        <item>cpro.baidustatic.com</item>
-        <item>lianmeng.360.cn</item>
-        <item>nsclick.baidu.com</item>
-        <item>caclick.baidu.com/</item>
-        <item>jieaogd.com</item>
-        <item>publish-pic-cpu.baidu.com/</item>
-        <item>cpro.baidustatic.com/</item>
-        <item>hao61.net/</item>
-        <item>cpu.baidu.com/</item>
-        <item>pos.baidu.com</item>
-        <item>cbjs.baidu.com</item>
-        <item>cpro.baidu.com</item>
-        <item>images.sohu.com/cs/jsfile/js/c.js</item>
-        <item>union.sogou.com/</item>
-        <item>sogou.com/</item>
-        <item>5txs.cn/</item>
-        <item>liuzhi520.com/</item>
-        <item>yhzm.cc/</item>
-        <item>jieaogd.com</item>
-        <item>a.baidu.com</item>
-        <item>c.baidu.com</item>
-        <item>mlnbike.com</item>
-        <item>alipays://platformapi</item>
-        <item>alipay.com/</item>
-        <item>jieaogd.com</item>
-        <item>vipshop.com</item>
-        <item>bayimob.com</item>
-    </string-array>
-
     <!--转发分类-->
     <string-array name="type_param_option">
         <item>@string/type_param_sms</item>

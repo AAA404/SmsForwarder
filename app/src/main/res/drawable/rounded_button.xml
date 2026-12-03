@@ -1,20 +1,15 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 按下时的背景 -->
     <item android:state_pressed="true">
         <shape>
-            <solid android:color="#1E88E5" /> <!-- 按下时的深蓝背景色 -->
-            <corners android:radius="3dp" /> <!-- 圆角半径 -->
-            <stroke android:width="1dp" android:color="#1565C0" /> <!-- 边框深蓝色 -->
+            <solid android:color="@color/md_secondary_container" />
+            <corners android:radius="@dimen/radius_chip" />
         </shape>
     </item>
-
-    <!-- 默认背景 -->
     <item>
         <shape>
-            <solid android:color="#2196F3" /> <!-- 默认浅蓝背景色 -->
-            <corners android:radius="3dp" /> <!-- 圆角半径 -->
-            <stroke android:width="1dp" android:color="#1E88E5" /> <!-- 边框蓝色 -->
+            <solid android:color="@color/md_primary_container" />
+            <corners android:radius="@dimen/radius_chip" />
         </shape>
     </item>
 </selector>

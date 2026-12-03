@@ -15,6 +15,7 @@ import cn.ppps.forwarder.entity.CloneInfo
 import cn.ppps.forwarder.utils.BackupUtils
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.XToastUtils
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonDeserializer
@@ -27,8 +28,6 @@ import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.utils.TextUtils
 import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import com.xuexiang.xutil.file.FileIOUtils
 import com.xuexiang.xutil.file.FileUtils
 import java.io.File
@@ -53,15 +52,11 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
 
     override fun initTitle(): TitleBar? {
         val titleBar = super.initTitle()!!.setImmersive(false)
-        titleBar.setTitle(R.string.api_clone)
+        titleBar.setTitle(R.string.ui_clone_title)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        // 申请储存权限
         XXPermissions.with(this)
             .permission(PermissionLists.getManageExternalStoragePermission())
             .request(object : OnPermissionCallback {
@@ -82,7 +77,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                 }
             })
 
-        //按钮增加倒计时，避免重复点击
         exportCountDownHelper = CountDownButtonHelper(binding!!.btnExport, 3)
         exportCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
@@ -113,7 +107,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
     @SingleClick
     override fun onClick(v: View) {
         when (v.id) {
-            //导出配置
             R.id.btn_export -> {
                 try {
                     if (backupPath.isNullOrEmpty()) {
@@ -122,7 +115,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                     }
                     exportCountDownHelper?.start()
                     val file = File(backupPath + File.separator + backupFile)
-                    //判断文件是否存在，存在则在创建之前删除
                     FileUtils.createFileByDeleteOldFile(file)
                     val cloneInfo = BackupUtils.exportSettings()
                     val jsonStr = Gson().toJson(cloneInfo)
@@ -130,14 +122,14 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                     if (FileIOUtils.writeFileFromString(file, jsonStr)) {
                         XToastUtils.success(getString(R.string.export_succeeded))
                     } else {
-                        binding!!.tvExport.text = getString(R.string.export_failed)
+                        binding?.tvExport?.text = getString(R.string.export_failed)
                         XToastUtils.error(getString(R.string.export_failed))
                     }
                 } catch (e: Exception) {
                     XToastUtils.error(String.format(getString(R.string.export_failed_tips), e.message))
                 }
             }
-            //导入配置
+
             R.id.btn_import -> {
                 try {
                     if (backupPath.isNullOrEmpty()) {
@@ -146,7 +138,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                     }
                     importCountDownHelper?.start()
                     val file = File(backupPath + File.separator + backupFile)
-                    //判断文件是否存在
                     if (!FileUtils.isFileExists(file)) {
                         XToastUtils.error(getString(R.string.import_failed_file_not_exist))
                         return
@@ -159,24 +150,20 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                         return
                     }
 
-                    //替换Date字段为当前时间
                     val builder = GsonBuilder()
                     builder.registerTypeAdapter(Date::class.java, JsonDeserializer<Any?> { _, _, _ -> Date() })
                     val gson = builder.create()
                     val cloneInfo = gson.fromJson(jsonStr, CloneInfo::class.java)
                     Log.d(TAG, "cloneInfo = $cloneInfo")
 
-                    //判断版本是否一致
                     BackupUtils.compareVersion(cloneInfo)
 
                     if (BackupUtils.restoreSettings(cloneInfo)) {
-                        MaterialDialog.Builder(requireContext())
-                            .iconRes(R.drawable.ic_restore)
-                            .title(R.string.clone)
-                            .content(R.string.import_succeeded)
-                            .cancelable(false)
-                            .positiveText(R.string.confirm)
-                            .onPositive { _: MaterialDialog?, _: DialogAction? ->
+                        MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.ui_clone_title)
+                            .setMessage(R.string.import_succeeded)
+                            .setCancelable(false)
+                            .setPositiveButton(R.string.confirm) { _, _ ->
                                 val intent = Intent(App.context, MainActivity::class.java)
                                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                                 startActivity(intent)

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- ==================== Material 3 Dark Tokens (Precision Slate-Blue) ==================== -->
+
+    <!-- Brand & Accents -->
+    <color name="md_primary">#A8C7FA</color>
+    <color name="md_on_primary">#062E6F</color>
+    <color name="md_primary_container">#1B3A6B</color>
+    <color name="md_on_primary_container">#D8E6FF</color>
+
+    <color name="md_secondary">#B8C7DF</color>
+    <color name="md_on_secondary">#223147</color>
+    <color name="md_secondary_container">#2A3B52</color>
+    <color name="md_on_secondary_container">#D8E6FF</color>
+
+    <color name="md_tertiary">#5EEAD4</color>
+    <color name="md_on_tertiary">#003733</color>
+    <color name="md_tertiary_container">#0D4A44</color>
+    <color name="md_on_tertiary_container">#CCFBF1</color>
+
+    <color name="md_error">#FFB4AB</color>
+    <color name="md_on_error">#690005</color>
+    <color name="md_error_container">#7A1919</color>
+    <color name="md_on_error_container">#FFDAD6</color>
+
+    <!-- 5-Tier Tonal Surface Ladder -->
+    <color name="md_surface">#0F1216</color>
+    <color name="md_surface_container_lowest">#0A0C10</color>
+    <color name="md_surface_container_low">#171C22</color>
+    <color name="md_surface_container">#1D232B</color>
+    <color name="md_surface_container_high">#252C36</color>
+    <color name="md_surface_container_highest">#2F3844</color>
+
+    <!-- Semantic Surface Aliases -->
+    <color name="md_surface_card">#171C22</color>
+    <color name="md_surface_inner_block">#1D232B</color>
+
+    <!-- Text, Borders & Ripple -->
+    <color name="md_on_surface">#E8EDF4</color>
+    <color name="md_on_surface_variant">#9AA6B8</color>
+    <color name="md_outline">#667385</color>
+    <color name="md_outline_variant">#2A3340</color>
+    <color name="md_ripple">#26A8C7FA</color>
+
+    <!-- Semantic Status Tokens -->
+    <color name="status_success_container">#123824</color>
+    <color name="status_success_on">#86EFAC</color>
+    <color name="status_success_solid">#4ADE80</color>
+
+    <color name="status_warning_container">#3D290A</color>
+    <color name="status_warning_on">#FCD34D</color>
+    <color name="status_warning_solid">#FBBF24</color>
+
+    <color name="status_error_container">#451414</color>
+    <color name="status_error_on">#FCA5A5</color>
+    <color name="status_error_solid">#F87171</color>
+
+    <color name="status_neutral_container">#242B35</color>
+    <color name="status_neutral_on">#94A3B8</color>
+
+    <!-- Message Category Tokens -->
+    <color name="cat_sms_container">#172E54</color>
+    <color name="cat_sms_on">#93C5FD</color>
+
+    <color name="cat_call_container">#0F3A38</color>
+    <color name="cat_call_on">#5EEAD4</color>
+
+    <color name="cat_app_container">#2E1F54</color>
+    <color name="cat_app_on">#C4B5FD</color>
+
+    <!-- ==================== App & XUI Compatibility Overrides (Dark) ==================== -->
+    <color name="colorPrimaryDark">#1B3A6B</color>
+    <color name="colorBlueGrey">#334155</color>
+    <color name="colorBlueGreyDark">#253042</color>
+
+</resources>
