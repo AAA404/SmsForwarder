@@ -557,7 +557,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
         val config = SettingUtils.buildRootKeepAliveConfig(enabledOverride = true)
         val scope = (appContext as? App)?.applicationScope ?: viewLifecycleOwner.lifecycleScope
-        rootActionJob = scope.launch(Dispatchers.Main.immediate) {
+        rootActionJob = scope.launch(Dispatchers.Main) {
             val currentJob = coroutineContext[Job]
             try {
                 val report = withContext(NonCancellable) {
@@ -579,24 +579,29 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                         binding?.layoutRootKeepAliveDetail?.visibility = View.GONE
                     }
                     renderRootKeepAliveStatus(report.status)
-                    XToastUtils.error(R.string.root_permission_denied_toast)
+                    val detail = conciseRootDetail(report.errorMessage ?: report.status.detailMessage)
+                    val deniedMsg = if (detail != null) {
+                        "${getString(R.string.root_permission_denied_toast)} ($detail)"
+                    } else {
+                        getString(R.string.root_permission_denied_toast)
+                    }
+                    XToastUtils.error(deniedMsg)
                     return@launch
                 }
 
                 setRootSwitchWithoutRecursion(true)
                 binding?.layoutRootKeepAliveDetail?.visibility = View.VISIBLE
                 renderRootKeepAliveStatus(report.status)
-                if (showToast) {
-                    if (report.isSuccess) {
-                        XToastUtils.success(R.string.root_apply_success_toast)
-                    } else {
-                        XToastUtils.warning(
-                            String.format(
-                                getString(R.string.root_apply_partial_toast),
-                                report.errorMessage ?: ""
-                            )
+                val applyError = conciseRootDetail(report.errorMessage)
+                if (applyError != null) {
+                    XToastUtils.warning(
+                        String.format(
+                            getString(R.string.root_apply_partial_toast),
+                            applyError
                         )
-                    }
+                    )
+                } else if (showToast) {
+                    XToastUtils.success(R.string.root_apply_success_toast)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -608,7 +613,17 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                     binding?.layoutRootKeepAliveDetail?.visibility = View.GONE
                     renderKeepAliveHeroStandard()
                 }
-                XToastUtils.error(R.string.root_permission_denied_toast)
+                val errDetail = conciseRootDetail(t.message ?: t.javaClass.simpleName)
+                if (errDetail != null) {
+                    XToastUtils.error(
+                        String.format(
+                            getString(R.string.root_apply_partial_toast),
+                            errDetail
+                        )
+                    )
+                } else {
+                    XToastUtils.error(R.string.root_permission_denied_toast)
+                }
             } finally {
                 if (rootActionJob == currentJob && binding != null && isAdded) {
                     setRootActionButtonsEnabled(true)
@@ -629,7 +644,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         renderKeepAliveHeroStandard()
 
         val scope = (appContext as? App)?.applicationScope ?: viewLifecycleOwner.lifecycleScope
-        rootActionJob = scope.launch(Dispatchers.Main.immediate) {
+        rootActionJob = scope.launch(Dispatchers.Main) {
             try {
                 withContext(NonCancellable) {
                     RootKeepAliveManager.disableAndClean(appContext)
@@ -864,7 +879,12 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             b.ivHeroShield.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.status_error_solid))
             b.tvHeroTitle.text = getString(R.string.root_hero_title_error)
             b.tvHeroTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_error_on))
-            b.tvHeroSubtitle.text = getString(R.string.root_hero_subtitle_denied)
+            val detail = conciseRootDetail(status.detailMessage)
+            b.tvHeroSubtitle.text = if (detail != null) {
+                "${getString(R.string.root_hero_subtitle_denied)}\n$detail"
+            } else {
+                getString(R.string.root_hero_subtitle_denied)
+            }
             b.tvHeroSubtitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_error_on))
             b.tvRootDetailWarning.visibility = View.GONE
 
@@ -890,6 +910,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         if (deepSleepWarning) warnings.add(getString(R.string.root_status_oem_deepsleep_cut_warn))
         if (watchdogWarning) warnings.add(getString(R.string.root_status_watchdog_stopped))
         if (dozeRestrictedWarning && !invalidDozeWarning) warnings.add(getString(R.string.root_status_doze_restricted))
+        conciseRootDetail(status.detailMessage)?.let { warnings.add(it) }
 
         val hasWarning = warnings.isNotEmpty() || oomWarning
 
@@ -2406,6 +2427,12 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
+    }
+
+    private fun conciseRootDetail(raw: String?): String? {
+        val normalized = raw?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+        if (normalized.isEmpty()) return null
+        return if (normalized.length > 140) normalized.take(137) + "..." else normalized
     }
 
     private fun getCurrentAppLocale(): Locale {

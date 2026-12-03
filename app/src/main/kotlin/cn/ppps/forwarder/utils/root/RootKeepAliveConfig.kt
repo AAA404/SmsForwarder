@@ -35,8 +35,8 @@ object RootKeepAliveConstants {
 
     /** Allows time for interactive Magisk / SuperSU grant prompt on first activation. */
     const val INTERACTIVE_ROOT_CHECK_TIMEOUT_MS = 15_000L
-    const val DEFAULT_COMMAND_TIMEOUT_MS = 12_000L
-    const val STOP_WATCHDOG_TIMEOUT_MS = 8_000L
+    const val DEFAULT_COMMAND_TIMEOUT_MS = 20_000L
+    const val STOP_WATCHDOG_TIMEOUT_MS = 12_000L
 
     const val DEFAULT_APPLY_DEBOUNCE_MS = 3_000L
     const val WATCHDOG_STARTUP_VERIFY_DELAY_MS = 600L

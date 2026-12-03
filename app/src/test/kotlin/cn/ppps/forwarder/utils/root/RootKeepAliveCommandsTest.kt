@@ -1322,11 +1322,19 @@ class RootKeepAliveCommandsTest {
     }
 
     @Test
-    fun buildStopWatchdogCommand_usesProcessGroupSignalsAndProcScanFallback() {
+    fun buildStopWatchdogCommand_usesFastPidofPrimaryAndSingleProcessGrepFallback() {
         val stopCmd = RootKeepAliveCommands.buildStopWatchdogCommand(workDir)
+        assertTrue(stopCmd.contains("pidof sh 2>/dev/null"))
+        assertTrue(stopCmd.contains("pidof mksh 2>/dev/null"))
+        assertTrue(stopCmd.contains("grep -alF \"\$SCRIPT_PATH\" /proc/[0-9]*/cmdline"))
+        assertFalse(
+            "Must NOT scan all /proc/[0-9]*/cmdline PIDs with per-PID tr forks (causes 12s+ timeout on Android)",
+            stopCmd.contains("for _PF in /proc/[0-9]*/cmdline")
+        )
         assertTrue(stopCmd.contains("kill -TERM -\"\$OLD_PID\""))
         assertTrue(stopCmd.contains("kill -KILL -\"\$OLD_PID\""))
-        assertTrue(stopCmd.contains("/proc/[0-9]*/cmdline"))
+        assertTrue(stopCmd.contains("kill -TERM -\"\$P\""))
+        assertTrue(stopCmd.contains("kill -KILL -\"\$P\""))
     }
 
     private fun runSh(script: String): String {

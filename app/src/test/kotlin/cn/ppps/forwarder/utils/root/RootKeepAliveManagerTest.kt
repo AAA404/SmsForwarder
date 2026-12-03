@@ -104,17 +104,24 @@ class RootKeepAliveManagerTest {
 
     @Test
     fun requestRootAndApply_deniedRootDegradesGracefullyWithoutWritingScript() = runBlocking {
-        val shell = FakeShellExecutor(suBinaryHint = false, rootAccessGranted = false)
+        val shell = FakeShellExecutor(suBinaryHint = false, rootAccessGranted = false) { script, _ ->
+            if (script == RootKeepAliveCommands.buildRootCheckCommand()) {
+                ShellResult(1, "", "Permission denied")
+            } else {
+                ShellResult(1, "", "unexpected script")
+            }
+        }
         val manager = createManager(shell, localOom = 200)
         val env = createEnv(localDoze = true)
 
         val report = manager.requestRootAndApply(env, RootKeepAliveConfig(enabled = true))
         assertFalse(report.rootGranted)
         assertFalse(report.isSuccess)
-        assertNotNull(report.errorMessage)
-        assertEquals(1, shell.checkRootCalls)
+        assertEquals("Permission denied", report.errorMessage)
+        assertEquals("Permission denied", report.status.detailMessage)
+        assertEquals(1, shell.executedScripts.size)
+        assertEquals(RootKeepAliveCommands.buildRootCheckCommand(), shell.executedScripts.single())
         assertEquals(RootKeepAliveConstants.INTERACTIVE_ROOT_CHECK_TIMEOUT_MS, shell.timeoutsUsed.first())
-        assertTrue(shell.executedScripts.isEmpty())
         assertFalse(File(env.workDir, RootKeepAliveConstants.WATCHDOG_SCRIPT_NAME).exists())
         // Local fallback telemetry still populated
         assertEquals(200, report.status.oomScoreAdj)
@@ -124,7 +131,9 @@ class RootKeepAliveManagerTest {
     @Test
     fun requestRootAndApply_grantedRootWritesWatchdogAppliesLayersAndQueriesLiveStatus() = runBlocking {
         val shell = FakeShellExecutor(suBinaryHint = true, rootAccessGranted = true) { script, _ ->
-            if (script.contains(RootKeepAliveCommands.SENTINEL_APPLY_DOZE)) {
+            if (script == RootKeepAliveCommands.buildRootCheckCommand()) {
+                ShellResult(0, "uid=0(root) gid=0(root)\n", "")
+            } else if (script.contains(RootKeepAliveCommands.SENTINEL_APPLY_DOZE)) {
                 ShellResult(
                     0,
                     """
@@ -201,13 +210,82 @@ class RootKeepAliveManagerTest {
         assertTrue(scriptText.contains("OOM_ADJ=-950"))
         assertTrue(scriptText.contains("SHORT_NOTIF_COMP='cn.ppps.forwarder/.service.NotificationService'"))
         assertTrue(scriptText.contains("ensure_oplus_hans_keepalive"))
-        assertEquals(2, shell.executedScripts.size) // 1 batched apply + 1 live status query
+        assertEquals(3, shell.executedScripts.size) // 1 root check + 1 batched apply + 1 live status query
         val workDirPath = env.workDir.absolutePath
-        assertTrue(shell.executedScripts[0].contains("'oplus-allow' 'cn.ppps.forwarder' 0 '$workDirPath'"))
-        assertTrue(shell.executedScripts[0].contains("settings put secure deepsleep_switch_state 0"))
-        assertTrue(shell.executedScripts[1].contains("APP_UID=10234"))
-        assertTrue(shell.executedScripts[1].contains("'oplus-status' 'cn.ppps.forwarder' 0 '$workDirPath'"))
-        assertTrue(shell.executedScripts[1].contains("deepsleep_switch_state"))
+        assertEquals(RootKeepAliveCommands.buildRootCheckCommand(), shell.executedScripts[0])
+        assertTrue(shell.executedScripts[1].contains("'oplus-allow' 'cn.ppps.forwarder' 0 '$workDirPath'"))
+        assertTrue(shell.executedScripts[1].contains("settings put secure deepsleep_switch_state 0"))
+        assertTrue(shell.executedScripts[2].contains("APP_UID=10234"))
+        assertTrue(shell.executedScripts[2].contains("'oplus-status' 'cn.ppps.forwarder' 0 '$workDirPath'"))
+        assertTrue(shell.executedScripts[2].contains("deepsleep_switch_state"))
+    }
+
+    @Test
+    fun requestRootAndApply_preservesRootGrantedAndRealErrorWhenBatchedApplyTimesOut() = runBlocking {
+        val shell = FakeShellExecutor(suBinaryHint = true, rootAccessGranted = true) { script, _ ->
+            when {
+                script == RootKeepAliveCommands.buildRootCheckCommand() ->
+                    ShellResult(0, "uid=0(root)\n", "")
+                script.contains(RootKeepAliveCommands.SENTINEL_APPLY_DOZE) ->
+                    ShellResult(
+                        exitCode = -1,
+                        stdout = "SMSF_UID=0\nSMSF_APPLY_DOZE=1\n",
+                        stderr = "",
+                        timedOut = true,
+                        error = "Root command timed out after 20000ms"
+                    )
+                else ->
+                    ShellResult(
+                        exitCode = 0,
+                        stdout = "SMSF_ROOT=1\nSMSF_WD_ALIVE=0\nSMSF_OOM_ADJ=-900\nSMSF_DOZE=1\n",
+                        stderr = ""
+                    )
+            }
+        }
+        val manager = createManager(shell)
+        val env = createEnv()
+
+        val report = manager.requestRootAndApply(env, RootKeepAliveConfig(enabled = true))
+        assertTrue("Root was verified by id=uid=0; timeout must NOT flip rootGranted to false", report.rootGranted)
+        assertFalse(report.isSuccess)
+        assertTrue(report.appliedDozeAndAppOps)
+        assertEquals("Root command timed out after 20000ms", report.errorMessage)
+        assertTrue(report.status.rootGranted)
+        assertEquals("Root command timed out after 20000ms", report.status.detailMessage)
+    }
+
+    @Test
+    fun requestRootAndApply_preservesRealSuErrorAndStderrOnGenuineDenial() = runBlocking {
+        val unavailableShell = FakeShellExecutor(suBinaryHint = false, rootAccessGranted = false) { _, _ ->
+            ShellResult(
+                exitCode = -1,
+                stdout = "",
+                stderr = "",
+                error = "su unavailable: Cannot run program \"su\""
+            )
+        }
+        val unavailableReport = createManager(unavailableShell).requestRootAndApply(
+            createEnv(),
+            RootKeepAliveConfig(enabled = true)
+        )
+        assertFalse(unavailableReport.rootGranted)
+        assertEquals("su unavailable: Cannot run program \"su\"", unavailableReport.errorMessage)
+        assertEquals("su unavailable: Cannot run program \"su\"", unavailableReport.status.detailMessage)
+
+        val deniedShell = FakeShellExecutor(suBinaryHint = true, rootAccessGranted = false) { _, _ ->
+            ShellResult(
+                exitCode = 1,
+                stdout = "",
+                stderr = "Permission denied by Magisk\n"
+            )
+        }
+        val deniedReport = createManager(deniedShell).requestRootAndApply(
+            createEnv(),
+            RootKeepAliveConfig(enabled = true)
+        )
+        assertFalse(deniedReport.rootGranted)
+        assertEquals("Permission denied by Magisk", deniedReport.errorMessage)
+        assertEquals("Permission denied by Magisk", deniedReport.status.detailMessage)
     }
 
     @Test

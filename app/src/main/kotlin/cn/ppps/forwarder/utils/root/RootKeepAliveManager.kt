@@ -91,26 +91,34 @@ class RootKeepAliveManager(
         config: RootKeepAliveConfig
     ): RootApplyReport = withContext(ioDispatcher) {
         mutex.withLock {
-            val granted = shellExecutor.checkRootAccess(
+            val checkResult = shellExecutor.execRoot(
+                RootKeepAliveCommands.buildRootCheckCommand(),
                 RootKeepAliveConstants.INTERACTIVE_ROOT_CHECK_TIMEOUT_MS
             )
+            val granted = RootKeepAliveCommands.parseRootCheckOutput(checkResult)
             if (!granted) {
+                val detail = formatShellFailureDetail(
+                    result = checkResult,
+                    fallback = "Root permission denied or su unavailable"
+                )
+                logger('W', TAG, "Root check failed: $detail")
                 val status = buildLocalStatus(
                     env = env,
                     rootGranted = false,
-                    detailMessage = "Root permission denied or su unavailable"
+                    detailMessage = detail
                 )
                 return@withLock RootApplyReport(
                     rootGranted = false,
                     status = status,
-                    errorMessage = status.detailMessage
+                    errorMessage = detail
                 )
             }
             applyLocked(
                 env = env,
                 config = config.copy(enabled = true),
                 alsoStartForegroundService = false,
-                verifyLiveStatus = true
+                verifyLiveStatus = true,
+                rootAlreadyVerified = true
             )
         }
     }
@@ -313,7 +321,8 @@ class RootKeepAliveManager(
         env: RootEnvironment,
         config: RootKeepAliveConfig,
         alsoStartForegroundService: Boolean,
-        verifyLiveStatus: Boolean
+        verifyLiveStatus: Boolean,
+        rootAlreadyVerified: Boolean = false
     ): RootApplyReport {
         val sdkInt = sdkIntProvider()
         val appUid = uidProvider()
@@ -357,11 +366,11 @@ class RootKeepAliveManager(
                 logger('E', TAG, "Failed to write watchdog script: ${e.message}")
                 val status = buildLocalStatus(
                     env = env,
-                    rootGranted = false,
+                    rootGranted = rootAlreadyVerified,
                     detailMessage = "Failed to prepare watchdog script: ${e.message}"
                 )
                 return RootApplyReport(
-                    rootGranted = false,
+                    rootGranted = rootAlreadyVerified,
                     status = status,
                     errorMessage = status.detailMessage
                 )
@@ -382,11 +391,14 @@ class RootKeepAliveManager(
             RootKeepAliveConstants.DEFAULT_COMMAND_TIMEOUT_MS
         )
         val sentinels = RootKeepAliveCommands.parseSentinelMap(result.stdout)
-        val rootGranted = result.isSuccess && sentinels[RootKeepAliveCommands.SENTINEL_UID] == "0"
+        val rootConfirmed = rootAlreadyVerified || sentinels[RootKeepAliveCommands.SENTINEL_UID] == "0"
+        val scriptSucceeded = result.isSuccess && sentinels[RootKeepAliveCommands.SENTINEL_UID] == "0"
 
-        if (!rootGranted) {
-            val err = result.error
-                ?: result.stderr.trim().ifEmpty { "Root apply failed (exit=${result.exitCode})" }
+        if (!rootConfirmed) {
+            val err = formatShellFailureDetail(
+                result = result,
+                fallback = "Root apply failed"
+            )
             logger('W', TAG, "Root keep-alive apply failed: $err")
             val status = buildLocalStatus(
                 env = env,
@@ -409,6 +421,38 @@ class RootKeepAliveManager(
             sentinels[RootKeepAliveCommands.SENTINEL_APPLY_WD_START] == "1"
         val wdStopped = !config.enableWatchdog &&
             sentinels[RootKeepAliveCommands.SENTINEL_APPLY_WD_STOP] == "1"
+
+        if (!scriptSucceeded) {
+            val err = formatShellFailureDetail(
+                result = result,
+                fallback = "Root keep-alive apply failed"
+            )
+            logger('W', TAG, "Root keep-alive apply incomplete (root granted): $err")
+            val status = if (verifyLiveStatus) {
+                queryStatus(env, useRoot = true).let { queried ->
+                    if (queried.rootGranted) {
+                        queried.copy(detailMessage = queried.detailMessage ?: err)
+                    } else {
+                        buildLocalStatus(env = env, rootGranted = true, detailMessage = err)
+                    }
+                }
+            } else {
+                buildLocalStatus(env = env, rootGranted = true, detailMessage = err)
+            }
+            return RootApplyReport(
+                rootGranted = true,
+                appliedDozeAndAppOps = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_DOZE] == "1",
+                appliedOemExemption = appliedOemExemption,
+                appliedOemHansKeepAlive = appliedOemHansKeepAlive,
+                appliedOemDeepSleepDisable = appliedOemDeepSleepDisable,
+                appliedOomScoreAdj = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_OOM] == "1",
+                appliedNotificationListener = sentinels[RootKeepAliveCommands.SENTINEL_APPLY_NOTIF] == "1",
+                watchdogStarted = wdStarted,
+                watchdogStopped = wdStopped,
+                status = status,
+                errorMessage = err
+            )
+        }
 
         val liveStatus = if (verifyLiveStatus) {
             if ((wdStarted || appliedOemExemption) && startupVerifyDelayMs > 0L) {
@@ -450,6 +494,20 @@ class RootKeepAliveManager(
                 "wdStarted=${report.watchdogStarted}"
         )
         return report
+    }
+
+    private fun formatShellFailureDetail(result: ShellResult, fallback: String): String {
+        result.error?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        result.stderr.trim().takeIf { it.isNotEmpty() }?.let { return it }
+        val stdout = result.stdout.trim()
+        if (result.exitCode != 0) {
+            return if (stdout.isNotEmpty()) {
+                "su exited ${result.exitCode}: $stdout"
+            } else {
+                "$fallback (exit=${result.exitCode})"
+            }
+        }
+        return if (stdout.isNotEmpty()) "$fallback ($stdout)" else fallback
     }
 
     private fun buildEnvironment(context: Context): RootEnvironment {
