@@ -130,32 +130,6 @@
     @androidx.annotation.Keep *;
 }
 
-# zxing
--dontwarn com.google.zxing.**
--keep class com.google.zxing.**{*;}
-
-#SignalR推送
--keep class microsoft.aspnet.signalr.** { *; }
-
-# 极光推送混淆
-#-dontoptimize
-#-dontpreverify
-#-dontwarn cn.jpush.**
-#-keep class cn.jpush.** { *; }
-#-dontwarn cn.jiguang.**
-#-keep class cn.jiguang.** { *; }
-
-# 数据库框架OrmLite
--keepattributes *DatabaseField*
--keepattributes *DatabaseTable*
--keepattributes *SerializedName*
--keep class com.j256.**
--keepclassmembers class com.j256.** { *; }
--keep enum com.j256.**
--keepclassmembers enum com.j256.** { *; }
--keep interface com.j256.**
--keepclassmembers interface com.j256.** { *; }
-
 #XHttp2
 -keep class com.xuexiang.xhttp2.model.** { *; }
 -keep class com.xuexiang.xhttp2.cache.model.** { *; }
@@ -169,15 +143,10 @@
 -dontwarn javax.annotation.**
 
 #如果用到Gson解析包的，直接添加下面这几行就能成功混淆，不然会报错
--keepattributes Signature
+-keepattributes Signature,EnclosingMethod,*SerializedName*
 -keep class com.google.gson.stream.** { *; }
--keepattributes EnclosingMethod
--keep class org.xz_sale.entity.**{*;}
 -keep class com.google.gson.** {*;}
 -keep class com.google.**{*;}
-#-keep class sun.misc.Unsafe { *; }
--keep class com.google.gson.stream.** { *; }
--keep class com.google.gson.examples.android.model.** { *; }
 
 # Glide
 -keep public class * implements com.bumptech.glide.module.GlideModule
@@ -193,20 +162,6 @@
     long producerIndex;
     long consumerIndex;
 }
-#-keepclassmembers class rx.internal.util.unsafe.BaseLinkedQueueProducerNodeRef {
-#    rx.internal.util.atomic.LinkedQueueNode producerNode;
-#}
-#-keepclassmembers class rx.internal.util.unsafe.BaseLinkedQueueConsumerNodeRef {
-#    rx.internal.util.atomic.LinkedQueueNode consumerNode;
-#}
-
--dontwarn okio.**
--dontwarn javax.annotation.**
-
-# fastjson
--dontwarn com.alibaba.fastjson.**
--keep class com.alibaba.fastjson.** { *; }
--keepattributes Signature
 
 # xpage
 -keep class com.xuexiang.xpage.annotation.** { *; }
@@ -231,18 +186,8 @@
 -keep interface * implements com.xuexiang.xrouter.facade.template.IProvider
 # 如果使用了 单类注入，即不定义接口实现 IProvider，需添加下面规则，保护实现
 -keep class * implements com.xuexiang.xrouter.facade.template.IProvider
-
-# xvideo
--keep class com.xuexiang.xvideo.jniinterface.** { *; }
-
-# xipc
--keep @com.xuexiang.xipc.annotation.* class * {*;}
--keep class * {
-    @com.xuexiang.xipc.annotation.* <fields>;
-}
--keepclassmembers class * {
-    @com.xuexiang.xipc.annotation.* <methods>;
-}
+# 忽略 XRouter 的警告
+-dontwarn com.xuexiang.xrouter.**
 
 -keep class com.xuexiang.xui.widget.edittext.materialedittext.** { *; }
 
@@ -257,7 +202,6 @@
 }
 
 # 排除实体类
--keep class cn.ppps.forwarder.core.http.entity.** {*;}
 -keep class cn.ppps.forwarder.database.entity.** {*;}
 -keep class cn.ppps.forwarder.entity.** {*;}
 
@@ -273,16 +217,6 @@
 -keep class com.gitee.xuankaicat.kmnkt.** {*;}
 -keep class org.eclipse.paho.client.** {*;}
 
--keep public class com.xuexiang.xrouter.routes.**{*;}
--keep class * implements com.xuexiang.xrouter.facade.template.ISyringe{*;}
-# 如果使用了 byType 的方式获取 Service，需添加下面规则，保护接口
--keep interface * implements com.xuexiang.xrouter.facade.template.IProvider
-# 如果使用了 单类注入，即不定义接口实现 IProvider，需添加下面规则，保护实现
--keep class * implements com.xuexiang.xrouter.facade.template.IProvider
-# 忽略 XRouter 的警告
--dontwarn com.xuexiang.xrouter.**
-
--dontwarn com.alipay.sdk.**
 -dontwarn com.android.org.conscrypt.**
 -dontwarn java.awt.image.**
 -dontwarn javax.lang.model.**
@@ -297,5 +231,4 @@
 -keep class com.hjq.language.** {*;}
 
 # 忽略所有 R8 stack map warnings
--ignorewarnings
 -dontwarn **

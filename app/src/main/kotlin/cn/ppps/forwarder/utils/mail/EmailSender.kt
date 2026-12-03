@@ -50,17 +50,24 @@ class EmailSender(
     //邮件 OpenKeychain 加密和签名（密钥全部由OpenKeychain管理，按收件人邮箱匹配公钥）
     private val openKeychainHelper: OpenKeychainHelper? = null,
     private val openKeychainSignKeyId: Long = 0L, // 签名密钥ID，0表示只加密不签名
+    // SMTP 超时（毫秒），防止死连接永久挂死 Dispatchers.IO 线程
+    private val timeoutMs: Int = 10_000,
 ) {
 
     private val TAG: String = EmailSender::class.java.simpleName
 
     private val properties: Properties = Properties().apply {
+        val safeTimeout = timeoutMs.coerceAtLeast(3_000).toString()
         // 设置邮件服务器的主机名
         put("mail.smtp.host", host)
         // 设置邮件服务器的端口号
         put("mail.smtp.port", port)
         // 设置是否需要身份验证
         put("mail.smtp.auth", "true")
+        // 设置连接、读取、写入超时
+        put("mail.smtp.connectiontimeout", safeTimeout)
+        put("mail.smtp.timeout", safeTimeout)
+        put("mail.smtp.writetimeout", safeTimeout)
         // 设置是否启用 SSL 连接
         if (openSSL) {
             put("mail.smtp.ssl.enable", "true")

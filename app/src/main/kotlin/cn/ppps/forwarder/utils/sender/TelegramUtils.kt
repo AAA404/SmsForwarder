@@ -35,15 +35,20 @@ class TelegramUtils private constructor() {
             logId: Long = 0L,
             msgId: Long = 0L
         ) {
-            if (setting.method == "POST") {
-                msgInfo.content = htmlEncode(msgInfo.content)
-                msgInfo.simInfo = htmlEncode(msgInfo.simInfo)
+            // 严禁原地修改共享 msgInfo，且仅在 POST + HTML 模式对局部副本做 HTML 转义
+            val renderMsgInfo = if (setting.method == "POST" && setting.parseMode == "HTML") {
+                msgInfo.copy(
+                    content = htmlEncode(msgInfo.content),
+                    simInfo = htmlEncode(msgInfo.simInfo)
+                )
+            } else {
+                msgInfo
             }
 
             val content: String = if (rule != null) {
-                msgInfo.getContentForSend(rule.smsTemplate, rule.regexReplace, rule.title)
+                renderMsgInfo.getContentForSend(rule.smsTemplate, rule.regexReplace, rule.title)
             } else {
-                msgInfo.getContentForSend(SettingUtils.smsTemplate)
+                renderMsgInfo.getContentForSend(SettingUtils.smsTemplate)
             }
 
             var requestUrl = if (setting.apiToken.startsWith("http")) {
@@ -51,17 +56,17 @@ class TelegramUtils private constructor() {
             } else {
                 "https://api.telegram.org/bot" + setting.apiToken + "/sendMessage"
             }
-            Log.i(TAG, "requestUrl:$requestUrl")
 
             val request = if (setting.method == "GET") {
-                requestUrl += "?chat_id=" + setting.chatId + "&text=" + URLEncoder.encode(content, "UTF-8")
+                val sep = if (requestUrl.contains("?")) "&" else "?"
+                requestUrl += "${sep}chat_id=" + URLEncoder.encode(setting.chatId, "UTF-8") +
+                    "&text=" + URLEncoder.encode(content, "UTF-8")
                 if (setting.parseMode.isNotEmpty() && setting.parseMode != "TEXT") {
-                    requestUrl += "&parse_mode=" + setting.parseMode
+                    requestUrl += "&parse_mode=" + URLEncoder.encode(setting.parseMode, "UTF-8")
                 }
                 if (setting.messageThreadId.isNotEmpty()) {
-                    requestUrl += "&message_thread_id=" + setting.messageThreadId
+                    requestUrl += "&message_thread_id=" + URLEncoder.encode(setting.messageThreadId, "UTF-8")
                 }
-                Log.i(TAG, "requestUrl:$requestUrl")
                 XHttp.get(requestUrl)
             } else {
                 val bodyMap: MutableMap<String, Any> = mutableMapOf()
@@ -86,7 +91,6 @@ class TelegramUtils private constructor() {
                 }
                 bodyMap["disable_web_page_preview"] = "true"
                 val requestMsg: String = Gson().toJson(bodyMap)
-                Log.i(TAG, "requestMsg:$requestMsg")
                 XHttp.post(requestUrl).upJson(requestMsg)
             }
 
@@ -104,8 +108,6 @@ class TelegramUtils private constructor() {
                 //代理的鉴权账号密码
                 if (setting.proxyAuthenticator && (!TextUtils.isEmpty(setting.proxyUsername) || !TextUtils.isEmpty(setting.proxyPassword))
                 ) {
-                    Log.i(TAG, "proxyUsername = ${setting.proxyUsername}, proxyPassword = ${setting.proxyPassword}")
-
                     if (setting.proxyType == Proxy.Type.HTTP) {
                         request.okproxyAuthenticator { _: Route?, response: Response ->
                             //设置代理服务器账号密码
@@ -143,7 +145,7 @@ class TelegramUtils private constructor() {
                     override fun onSuccess(response: String) {
                         Log.i(TAG, response)
 
-                        val resp = Gson().fromJson(response, TelegramResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, TelegramResult::class.java) }.getOrNull()
                         val status = if (resp?.ok == true) 2 else 0
                         SendUtils.updateLogs(logId, status, response)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
@@ -153,35 +155,37 @@ class TelegramUtils private constructor() {
 
         }
 
-        private fun htmlEncode(source: String?): String {
+        internal fun htmlEncode(source: String?): String {
             if (source == null) {
                 return ""
             }
-            val buffer = StringBuffer()
+            val buffer = StringBuilder(source.length + 16)
             for (element in source) {
                 when (element) {
                     '<' -> buffer.append("&lt;")
                     '>' -> buffer.append("&gt;")
                     '&' -> buffer.append("&amp;")
                     '"' -> buffer.append("&quot;")
-                    //10, 13 -> buffer.append("\n")
                     else -> buffer.append(element)
                 }
             }
             return buffer.toString()
         }
 
-        // 用于转义 MarkdownV2 特殊字符的方法
-        private fun escapeMarkdownV2(text: String): String {
-            // TODO: MarkdownV2 要求转义以下字符，实测不能全部转义（丢失格式）
-            //val specialChars = listOf('_', '*', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!')
-            val specialChars = listOf('-')
-            var escapedText = text
-            for (char in specialChars) {
-                // 将每个字符替换为带反斜杠的形式
-                escapedText = escapedText.replace(char.toString(), "\\$char")
+        // 转义 Telegram Bot API MarkdownV2 全部 18 个保留字符（以及反斜杠）
+        internal fun escapeMarkdownV2(text: String): String {
+            val sb = StringBuilder(text.length + 16)
+            for (ch in text) {
+                if (ch in MARKDOWN_V2_SPECIAL_CHARS) {
+                    sb.append('\\')
+                }
+                sb.append(ch)
             }
-            return escapedText
+            return sb.toString()
         }
+
+        private val MARKDOWN_V2_SPECIAL_CHARS: Set<Char> = setOf(
+            '\\', '_', '*', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!'
+        )
     }
 }

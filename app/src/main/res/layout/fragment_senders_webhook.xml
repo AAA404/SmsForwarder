@@ -241,7 +241,7 @@
                         android:layout_height="18dp"
                         android:layout_marginStart="@dimen/config_margin_5dp"
                         android:src="@drawable/ic_add"
-                        app:tint="#299EE3"
+                        app:tint="@color/md_primary"
                         tools:ignore="ContentDescription,ImageContrastCheck" />
 
                 </LinearLayout>

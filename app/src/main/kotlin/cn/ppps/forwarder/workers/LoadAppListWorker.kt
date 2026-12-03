@@ -24,21 +24,23 @@ class LoadAppListWorker(context: Context, params: WorkerParameters) : CoroutineW
 
         try {
             App.LoadingAppList = true
-            App.UserAppList.clear()
-            App.SystemAppList.clear()
             val appInfoList = AppUtils.getAppsInfo()
+            val userApps = mutableListOf<cn.ppps.forwarder.utils.AppInfo>()
+            val systemApps = mutableListOf<cn.ppps.forwarder.utils.AppInfo>()
             for (appInfo in appInfoList) {
                 if (appInfo.isSystem) {
-                    App.SystemAppList.add(appInfo)
+                    systemApps.add(appInfo)
                 } else {
-                    App.UserAppList.add(appInfo)
+                    userApps.add(appInfo)
                 }
             }
-            App.UserAppList.sortBy { appInfo -> appInfo.name }
-            App.SystemAppList.sortBy { appInfo -> appInfo.name }
+            userApps.sortBy { appInfo -> appInfo.name }
+            systemApps.sortBy { appInfo -> appInfo.name }
+
+            App.UserAppList = userApps
+            App.SystemAppList = systemApps
 
             LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).post("finish")
-            App.LoadingAppList = false
             Log.d(TAG, "LoadAppListWorker finish")
 
             return@withContext Result.success()
@@ -46,6 +48,8 @@ class LoadAppListWorker(context: Context, params: WorkerParameters) : CoroutineW
             e.printStackTrace()
             Log.e(TAG, "LoadAppListWorker error: ${e.message}")
             return@withContext Result.failure()
+        } finally {
+            App.LoadingAppList = false
         }
     }
 

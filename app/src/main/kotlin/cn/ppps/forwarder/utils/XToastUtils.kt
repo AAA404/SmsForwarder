@@ -39,7 +39,7 @@ class XToastUtils private constructor() {
         //======错误【红色】=======//
         @MainThread
         fun error(throwable: Throwable) {
-            XToast.error(XUI.getContext(), throwable.message!!).show()
+            XToast.error(XUI.getContext(), throwable.message ?: throwable.toString()).show()
         }
 
         @MainThread

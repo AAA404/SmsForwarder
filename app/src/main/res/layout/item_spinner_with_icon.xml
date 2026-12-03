@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/xui_config_color_white"
+    android:background="@drawable/selector_custom_spinner_bg"
     android:orientation="vertical"
     android:paddingStart="5dp"
     android:paddingEnd="5dp"
@@ -48,6 +48,7 @@
             android:paddingEnd="?attr/ms_padding_left_size"
             android:paddingBottom="?attr/ms_padding_top_size"
             android:singleLine="true"
+            android:textColor="@color/md_on_surface"
             tools:ignore="PrivateResource" />
 
     </LinearLayout>

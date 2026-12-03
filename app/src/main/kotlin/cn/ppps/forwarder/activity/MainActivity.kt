@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
+import androidx.fragment.app.Fragment
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseActivity
@@ -16,6 +17,7 @@ import cn.ppps.forwarder.fragment.SendersFragment
 import cn.ppps.forwarder.fragment.SettingsFragment
 import cn.ppps.forwarder.service.ForegroundService
 import cn.ppps.forwarder.utils.ACTION_START
+import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import com.hjq.permissions.OnPermissionCallback
@@ -60,6 +62,7 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
             .permission(PermissionLists.getPostNotificationsPermission())
             .request(object : OnPermissionCallback {
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
+                    if (isFinishing || isDestroyed) return
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
                         XToastUtils.error(R.string.tips_notification)
@@ -67,12 +70,16 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
                     }
                     // 启动前台服务
                     if (!ForegroundService.isRunning) {
-                        val serviceIntent = Intent(getTopActivity(), ForegroundService::class.java)
+                        val serviceIntent = Intent(this@MainActivity, ForegroundService::class.java)
                         serviceIntent.action = ACTION_START
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(serviceIntent)
-                        } else {
-                            startService(serviceIntent)
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(serviceIntent)
+                            } else {
+                                startService(serviceIntent)
+                            }
+                        } catch (e: Exception) {
+                            Log.e("MainActivity", "Failed to start ForegroundService: ${e.message}")
                         }
                     }
                 }
@@ -100,20 +107,50 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
         if (savedInstanceState == null) {
             bottomNav.selectedItemId = initialItemId
         } else {
-            // 配置变更/切换日夜间模式后保持当前标签页
+            // 配置变更/切换日夜间模式后复用已恢复的 Fragment，避免重复叠加
             bottomNav.menu.findItem(initialItemId)?.isChecked = true
             switchFragmentForTab(currentTabIndex)
         }
     }
 
     private fun switchFragmentForTab(index: Int) {
-        when (index) {
-            TAB_LOGS -> switchPage(LogsFragment::class.java)
-            TAB_RULES -> switchPage(RulesFragment::class.java)
-            TAB_SENDERS -> switchPage(SendersFragment::class.java)
-            TAB_SETTINGS -> switchPage(SettingsFragment::class.java)
-            else -> switchPage(LogsFragment::class.java)
+        val fm = supportFragmentManager
+        val targetIndex = if (index in TAB_LOGS..TAB_SETTINGS) index else TAB_LOGS
+        val transaction = fm.beginTransaction()
+
+        for (tabIndex in TAB_LOGS..TAB_SETTINGS) {
+            val tag = tabTag(tabIndex)
+            val existing = fm.findFragmentByTag(tag)
+            if (tabIndex == targetIndex) {
+                if (existing == null) {
+                    transaction.add(R.id.fragment_container, createTabFragment(tabIndex), tag)
+                } else {
+                    transaction.show(existing)
+                }
+            } else if (existing != null && !existing.isHidden) {
+                transaction.hide(existing)
+            }
         }
+
+        if (fm.isStateSaved) {
+            transaction.commitAllowingStateLoss()
+        } else {
+            transaction.commit()
+        }
+    }
+
+    private fun createTabFragment(index: Int): Fragment = when (index) {
+        TAB_RULES -> RulesFragment()
+        TAB_SENDERS -> SendersFragment()
+        TAB_SETTINGS -> SettingsFragment()
+        else -> LogsFragment()
+    }
+
+    private fun tabTag(index: Int): String = when (index) {
+        TAB_RULES -> TAG_TAB_RULES
+        TAB_SENDERS -> TAG_TAB_SENDERS
+        TAB_SETTINGS -> TAG_TAB_SETTINGS
+        else -> TAG_TAB_LOGS
     }
 
     private fun tabIndexToItemId(index: Int): Int = when (index) {
@@ -169,5 +206,10 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
 
         const val EVENT_SCROLL_TO_KEEP_ALIVE = "event_scroll_to_keep_alive"
         private const val KEY_CURRENT_TAB = "key_current_tab"
+
+        private const val TAG_TAB_LOGS = "tab_logs"
+        private const val TAG_TAB_RULES = "tab_rules"
+        private const val TAG_TAB_SENDERS = "tab_senders"
+        private const val TAG_TAB_SETTINGS = "tab_settings"
     }
 }

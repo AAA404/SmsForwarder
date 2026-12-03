@@ -35,30 +35,37 @@ object RuleLineUtils {
 
     @Throws(Exception::class)
     fun checkRuleLines(msg: MsgInfo, ruleLines: String?): Boolean {
-        val scanner = Scanner(ruleLines)
+        if (ruleLines.isNullOrBlank()) return false
+
         var lineNum = 0
         var headRuleLine: RuleLine? = null
         var beforeRuleLine: RuleLine? = null
-        while (scanner.hasNextLine()) {
-            val line = scanner.nextLine()
-            logg("$lineNum : $line")
-            //第一行
-            if (lineNum == 0) {
-                //第一行不允许缩进
-                if (line.startsWith(" ")) {
-                    throw Exception(getString(R.string.no_indentation_allowed_on_the_first_line))
+        Scanner(ruleLines).use { scanner ->
+            while (scanner.hasNextLine()) {
+                val line = scanner.nextLine()
+                if (line.isBlank()) continue
+                logg("$lineNum : $line")
+                //第一行
+                if (lineNum == 0) {
+                    //第一行不允许缩进
+                    if (line.startsWith(" ")) {
+                        val errMsg = runCatching { getString(R.string.no_indentation_allowed_on_the_first_line) }
+                            .getOrNull().takeUnless { it.isNullOrEmpty() }
+                            ?: "No indentation allowed on the first line"
+                        throw Exception(errMsg)
+                    }
                 }
-            }
 
-            // process the line
-            beforeRuleLine = generateRuleTree(line, lineNum, beforeRuleLine)
-            if (lineNum == 0) {
-                headRuleLine = beforeRuleLine
+                // process the line
+                beforeRuleLine = generateRuleTree(line, lineNum, beforeRuleLine)
+                if (lineNum == 0) {
+                    headRuleLine = beforeRuleLine
+                }
+                lineNum++
             }
-            lineNum++
         }
-        assert(headRuleLine != null)
-        return checkRuleTree(msg, headRuleLine)
+        val head = headRuleLine ?: return false
+        return checkRuleTree(msg, head)
     }
 
     /**
@@ -68,27 +75,31 @@ object RuleLineUtils {
      */
     @Throws(Exception::class)
     fun checkRuleTree(msg: MsgInfo, currentRuleLine: RuleLine?): Boolean {
+        if (currentRuleLine == null) return false
+
         //该节点是否命中
-        var currentAll = currentRuleLine!!.checkMsg(msg)
+        var currentAll = currentRuleLine.checkMsg(msg)
         logg("current:$currentRuleLine checked:$currentAll")
 
         //该节点子结点（如果有的话）是否命中
-        if (currentRuleLine.getChildRuleLine() != null) {
-            logg(" child:" + currentRuleLine.getChildRuleLine())
-            currentAll = when (currentRuleLine.getChildRuleLine()!!.conjunction) {
-                RuleLine.CONJUNCTION_AND -> currentAll && checkRuleTree(msg, currentRuleLine.getChildRuleLine())
-                RuleLine.CONJUNCTION_OR -> currentAll || checkRuleTree(msg, currentRuleLine.getChildRuleLine())
-                else -> throw Exception("child wrong conjunction")
+        val child = currentRuleLine.getChildRuleLine()
+        if (child != null) {
+            logg(" child:$child")
+            currentAll = when {
+                RuleLine.isConjunctionAnd(child.conjunction) -> currentAll && checkRuleTree(msg, child)
+                RuleLine.isConjunctionOr(child.conjunction) -> currentAll || checkRuleTree(msg, child)
+                else -> throw Exception("child wrong conjunction: ${child.conjunction}")
             }
         }
 
         //该节点下节点（如果有的话）是否命中
-        if (currentRuleLine.getNextRuleLine() != null) {
-            logg("next:" + currentRuleLine.getNextRuleLine())
-            currentAll = when (currentRuleLine.getNextRuleLine()!!.conjunction) {
-                RuleLine.CONJUNCTION_AND -> currentAll && checkRuleTree(msg, currentRuleLine.getNextRuleLine())
-                RuleLine.CONJUNCTION_OR -> currentAll || checkRuleTree(msg, currentRuleLine.getNextRuleLine())
-                else -> throw Exception("next wrong conjunction")
+        val next = currentRuleLine.getNextRuleLine()
+        if (next != null) {
+            logg("next:$next")
+            currentAll = when {
+                RuleLine.isConjunctionAnd(next.conjunction) -> currentAll && checkRuleTree(msg, next)
+                RuleLine.isConjunctionOr(next.conjunction) -> currentAll || checkRuleTree(msg, next)
+                else -> throw Exception("next wrong conjunction: ${next.conjunction}")
             }
         }
         return currentAll

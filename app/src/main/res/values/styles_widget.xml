@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!--放一些组件的样式-->
     <style name="WindowAnimStyle" parent="@android:style/Animation">
@@ -26,23 +26,6 @@
         <item name="sCenterTextColor">@color/md_on_surface</item>
         <item name="sRightTextColor">@color/md_on_surface_variant</item>
         <item name="sRightTextSize">?attr/xui_config_size_content_text</item>
-    </style>
-
-    <style name="InfoItem.About">
-        <item name="sLeftViewGravity">left_center</item>
-        <item name="sCenterViewGravity">left_center</item>
-        <item name="sCenterViewMarginLeft">10dp</item>
-        <item name="sRightTextSize">?attr/xui_config_size_content_text</item>
-        <item name="sRightViewMarginRight">10dp</item>
-        <item name="sRightIconRes">@drawable/icon_arrow_right_grey</item>
-    </style>
-
-    <style name="InfoItem.AboutWithBtn">
-        <item name="sLeftViewGravity">left_center</item>
-        <item name="sCenterViewGravity">left_center</item>
-        <item name="sCenterViewMarginLeft">10dp</item>
-        <item name="sRightTextSize">?attr/xui_config_size_content_text</item>
-        <item name="sRightViewMarginRight">10dp</item>
     </style>
 
     <style name="PullDownStyle">
@@ -175,28 +158,22 @@
         <item name="android:button">@drawable/custom_radio_button</item>
     </style>
 
-    <style name="TabLayoutStyle" parent="Base.Widget.Design.TabLayout">
-        <item name="tabIndicatorColor">@color/md_primary</item>
-        <item name="tabIndicatorHeight">2dp</item>
-        <item name="tabPaddingStart">12dp</item>
-        <item name="tabPaddingEnd">12dp</item>
-        <item name="tabTextAppearance">@style/TabText</item>
-        <item name="tabSelectedTextColor">@color/md_primary</item>
-        <item name="tabTextColor">@color/md_on_surface_variant</item>
-    </style>
-
-    <style name="TabText" parent="TextAppearance.Design.Tab">
-        <item name="android:textColor">@color/selector_tab_text_color</item>
-        <item name="android:textSize">?attr/xui_config_size_content_text</item>
-    </style>
-
-    <style name="TabText.Explain">
-        <item name="android:textColor">@color/selector_tab_text_color</item>
-        <item name="android:textSize">?attr/xui_config_size_explain_text</item>
+    <!-- DayNight override for XUI MaterialEditText (makes clear/password icons visible in Dark Mode) -->
+    <style name="EditText.Material" tools:override="true">
+        <item name="android:paddingStart">0dp</item>
+        <item name="met_baseColor">@color/md_on_surface</item>
+        <item name="met_textColor">?attr/xui_config_color_input_text</item>
+        <item name="met_textColorHint">?attr/xui_config_color_hint_text</item>
+        <item name="met_underlineColor">?attr/xui_config_color_stroke</item>
+        <item name="met_errorColor">?attr/xui_config_color_error_text</item>
+        <item name="met_helperTextColor">?attr/xui_config_color_error_text</item>
+        <item name="met_floatingLabelTextSize">?attr/xui_config_size_edittext_helper_text</item>
+        <item name="met_bottomTextSize">?attr/xui_config_size_edittext_helper_text</item>
+        <item name="met_floatingLabelPadding">?attr/xui_config_size_edittext_components_spacing</item>
     </style>
 
     <!-- DayNight override for XUI MaterialSpinner across sender fragments -->
-    <style name="Material.SpinnerStyle" parent="@style/Widget.AppCompat.Spinner">
+    <style name="Material.SpinnerStyle" parent="@style/Widget.AppCompat.Spinner" tools:override="true">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">?attr/ms_item_height_size</item>
         <item name="android:textSize">?attr/xui_config_size_spinner_text</item>

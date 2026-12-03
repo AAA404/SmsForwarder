@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
@@ -82,6 +83,7 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
     private var adapter = SenderPagingAdapter(this)
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var addChannelSheet: BottomSheetDialog? = null
+    private var deleteDialog: AlertDialog? = null
     private var currentStatus: Int = SenderViewModel.STATUS_ALL
 
     // High-frequency channels ordered first, each bound to its explicit TYPE_* constant
@@ -170,6 +172,8 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
     override fun onDestroyView() {
         addChannelSheet?.dismiss()
         addChannelSheet = null
+        deleteDialog?.dismiss()
+        deleteDialog = null
         super.onDestroyView()
     }
 
@@ -219,7 +223,8 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
     }
 
     override fun onDeleteClicked(item: Sender) {
-        MaterialAlertDialogBuilder(requireContext())
+        deleteDialog?.dismiss()
+        deleteDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.delete_sender_title)
             .setMessage(R.string.delete_sender_tips)
             .setPositiveButton(R.string.lab_yes) { _, _ ->

@@ -5,11 +5,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
-import com.google.gson.Gson
-import com.hjq.permissions.OnPermissionCallback
-import com.hjq.permissions.XXPermissions
-import com.hjq.permissions.permission.PermissionLists
-import com.hjq.permissions.permission.base.IPermission
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
@@ -29,6 +24,11 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.sender.SmsUtils
+import com.google.gson.Gson
+import com.hjq.permissions.OnPermissionCallback
+import com.hjq.permissions.XXPermissions
+import com.hjq.permissions.permission.PermissionLists
+import com.hjq.permissions.permission.base.IPermission
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
@@ -40,6 +40,7 @@ import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
 import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
+import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import java.util.Date
@@ -52,6 +53,8 @@ class SmsFragment : BaseFragment<FragmentSendersSmsBinding?>(), View.OnClickList
     private var titleBar: TitleBar? = null
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
+    private val disposables = CompositeDisposable()
+    private var activeDialog: MaterialDialog? = null
 
     @JvmField
     @AutoWired(name = KEY_SENDER_ID)
@@ -85,52 +88,60 @@ class SmsFragment : BaseFragment<FragmentSendersSmsBinding?>(), View.OnClickList
      * 初始化控件
      */
     override fun initViews() {
+        val b = binding ?: return
+
         //检查发短信权限
         XXPermissions.with(this)
             .permission(PermissionLists.getSendSmsPermission())
             .request(object : OnPermissionCallback {
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
+                    if (!isAdded || binding == null) return
+                    val act = activity ?: return
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
                         // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
+                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(act, deniedList)
                         if (doNotAskAgain) {
                             XToastUtils.error(R.string.toast_denied_never)
                             // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                            XXPermissions.startPermissionActivity(requireContext(), deniedList)
+                            XXPermissions.startPermissionActivity(act, deniedList)
                         }
                         // 处理权限请求失败的逻辑
                         XToastUtils.error(R.string.toast_denied)
                         return
                     }
-                    // 处理权限请求成功的逻辑
-
                 }
             })
 
         //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
+        mCountDownHelper = CountDownButtonHelper(b.btnTest, SettingUtils.requestTimeout)
+        mCountDownHelper?.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = String.format(getString(R.string.seconds_n), time)
             }
 
             override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = getString(R.string.test)
             }
         })
 
         //新增
         if (senderId <= 0) {
             titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            b.btnDel.setText(R.string.discard)
             return
         }
 
         //编辑
-        binding!!.btnDel.setText(R.string.del)
+        b.btnDel.setText(R.string.del)
         Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
+            override fun onSubscribe(d: Disposable) {
+                disposables.add(d)
+            }
 
             override fun onError(e: Throwable) {
                 e.printStackTrace()
@@ -138,50 +149,52 @@ class SmsFragment : BaseFragment<FragmentSendersSmsBinding?>(), View.OnClickList
             }
 
             override fun onSuccess(sender: Sender) {
+                val cur = binding ?: return
+                if (!isAdded) return
                 if (isClone) {
                     titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
+                    cur.btnDel.setText(R.string.discard)
                 } else {
                     titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
                 }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
+                cur.etName.setText(sender.name)
+                cur.sbEnable.isChecked = sender.status == 1
                 val settingVo = Gson().fromJson(sender.jsonSetting, SmsSetting::class.java)
-                Log.d(TAG, settingVo.toString())
                 if (settingVo != null) {
-                    binding!!.rgSimSlot.check(settingVo.getSmsSimSlotCheckId())
-                    binding!!.etMobiles.setText(settingVo.mobiles)
-                    binding!!.sbOnlyNoNetwork.isChecked = settingVo.onlyNoNetwork == true
+                    cur.rgSimSlot.check(settingVo.getSmsSimSlotCheckId())
+                    cur.etMobiles.setText(settingVo.mobiles)
+                    cur.sbOnlyNoNetwork.isChecked = settingVo.onlyNoNetwork == true
                 }
             }
         })
     }
 
     override fun initListeners() {
-        binding!!.btInsertSender.setOnClickListener(this)
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
+        val b = binding ?: return
+        b.btInsertSender.setOnClickListener(this)
+        b.btnTest.setOnClickListener(this)
+        b.btnDel.setOnClickListener(this)
+        b.btnSave.setOnClickListener(this)
+        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(viewLifecycleOwner) { mCountDownHelper?.finish() }
     }
 
     @SingleClick
     override fun onClick(v: View) {
+        val b = binding ?: return
         try {
             when (v.id) {
                 R.id.bt_insert_sender -> {
-                    CommonUtils.insertOrReplaceText2Cursor(binding!!.etMobiles, getString(R.string.tag_from))
+                    CommonUtils.insertOrReplaceText2Cursor(b.etMobiles, getString(R.string.tag_from))
                     return
                 }
 
                 R.id.btn_test -> {
+                    val settingVo = checkSetting()
+                    val name = b.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                    val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                     mCountDownHelper?.start()
                     Thread {
                         try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                             SmsUtils.sendMsg(settingVo, msgInfo)
                         } catch (e: Exception) {
                             e.printStackTrace()
@@ -199,25 +212,31 @@ class SmsFragment : BaseFragment<FragmentSendersSmsBinding?>(), View.OnClickList
                         return
                     }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
+                    activeDialog?.dismiss()
+                    activeDialog = MaterialDialog.Builder(requireContext())
+                        .title(R.string.delete_sender_title)
+                        .content(R.string.delete_sender_tips)
+                        .positiveText(R.string.lab_yes)
+                        .negativeText(R.string.lab_no)
+                        .onPositive { _: MaterialDialog?, _: DialogAction? ->
+                            viewModel.delete(senderId)
+                            XToastUtils.success(R.string.delete_sender_toast)
+                            popToBack()
+                        }
+                        .show()
                     return
                 }
 
                 R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
+                    val name = b.etName.text.toString().trim()
                     if (TextUtils.isEmpty(name)) {
                         throw Exception(getString(R.string.invalid_name))
                     }
 
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
+                    val status = if (b.sbEnable.isChecked) 1 else 0
                     val settingVo = checkSetting()
                     if (isClone) senderId = 0
                     val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
 
                     viewModel.insertOrUpdate(senderNew)
                     XToastUtils.success(R.string.tipSaveSuccess)
@@ -233,23 +252,28 @@ class SmsFragment : BaseFragment<FragmentSendersSmsBinding?>(), View.OnClickList
     }
 
     private fun checkSetting(): SmsSetting {
-        val mobiles = binding!!.etMobiles.text.toString().trim()
+        val b = binding ?: throw IllegalStateException("View binding is null")
+        val mobiles = b.etMobiles.text.toString().trim()
         if (TextUtils.isEmpty(mobiles)) {
             throw Exception(getString(R.string.invalid_phone_num))
         }
 
-        val simSlot = when (binding!!.rgSimSlot.checkedRadioButtonId) {
+        val simSlot = when (b.rgSimSlot.checkedRadioButtonId) {
             R.id.rb_sim_slot_1 -> 1
             R.id.rb_sim_slot_2 -> 2
             else -> 0
         }
-        val onlyNoNetwork = binding!!.sbOnlyNoNetwork.isChecked
+        val onlyNoNetwork = b.sbOnlyNoNetwork.isChecked
 
         return SmsSetting(simSlot, mobiles, onlyNoNetwork)
     }
 
     override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
+        disposables.clear()
+        activeDialog?.dismiss()
+        activeDialog = null
+        mCountDownHelper?.recycle()
+        mCountDownHelper = null
         super.onDestroyView()
     }
 

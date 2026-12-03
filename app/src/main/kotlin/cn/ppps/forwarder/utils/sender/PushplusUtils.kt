@@ -56,7 +56,7 @@ class PushplusUtils private constructor() {
                 if (!TextUtils.isEmpty(setting.webhook)) msgMap["webhook"] = setting.webhook
                 if (!TextUtils.isEmpty(setting.callbackUrl)) msgMap["callbackUrl"] = setting.callbackUrl
                 if (!TextUtils.isEmpty(setting.validTime)) {
-                    val validTime = setting.validTime.toInt()
+                    val validTime = setting.validTime.trim().toIntOrNull() ?: 0
                     if (validTime > 0) {
                         msgMap["timestamp"] = System.currentTimeMillis() + validTime * 1000L
                     }
@@ -64,7 +64,6 @@ class PushplusUtils private constructor() {
             }
 
             val requestMsg: String = Gson().toJson(msgMap)
-            Log.i(TAG, "requestMsg:$requestMsg")
 
             XHttp.post(requestUrl)
                 .upJson(requestMsg)
@@ -86,7 +85,7 @@ class PushplusUtils private constructor() {
                     override fun onSuccess(response: String) {
                         Log.i(TAG, response)
 
-                        val resp = Gson().fromJson(response, PushplusResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, PushplusResult::class.java) }.getOrNull()
                         val status = if (resp?.code == 200L) 2 else 0
                         SendUtils.updateLogs(logId, status, response)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)

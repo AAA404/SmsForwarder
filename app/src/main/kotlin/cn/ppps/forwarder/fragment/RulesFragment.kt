@@ -3,6 +3,7 @@ package cn.ppps.forwarder.fragment
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
@@ -35,6 +36,7 @@ class RulesFragment : BaseFragment<FragmentRulesBinding?>(), RulePagingAdapter.O
     private var adapter = RulePagingAdapter(this)
     private val viewModel by viewModels<RuleViewModel> { BaseViewModelFactory(context) }
     private var currentType: String = "sms"
+    private var deleteDialog: AlertDialog? = null
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -123,8 +125,15 @@ class RulesFragment : BaseFragment<FragmentRulesBinding?>(), RulePagingAdapter.O
             .open(this)
     }
 
+    override fun onDestroyView() {
+        deleteDialog?.dismiss()
+        deleteDialog = null
+        super.onDestroyView()
+    }
+
     override fun onDeleteClicked(item: Rule) {
-        MaterialAlertDialogBuilder(requireContext())
+        deleteDialog?.dismiss()
+        deleteDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.delete_rule_title)
             .setMessage(R.string.delete_rule_tips)
             .setPositiveButton(R.string.lab_yes) { _, _ ->

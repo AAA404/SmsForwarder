@@ -12,6 +12,11 @@ import java.util.Date
 abstract class PhoneStateReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        //严格校验广播 Action，防止本地其他应用通过显式 Intent 伪造通话事件
+        val action = intent.action
+        if (action != TelephonyManager.ACTION_PHONE_STATE_CHANGED && action != CallReceiver.ACTION_OUT) {
+            return
+        }
 
         //总开关
         if (!SettingUtils.enablePhone) return
@@ -19,29 +24,19 @@ abstract class PhoneStateReceiver : BroadcastReceiver() {
         val extras = intent.extras ?: return
 
         //We listen to two intents.  The new outgoing call only tells us of an outgoing call.  We use it to get the number.
-        for (key in extras.keySet()) {
-            val value = extras.get(key)
-            Log.d(TAG, "EXTRA [$key] = $value")
-        }
-        if (intent.action == CallReceiver.ACTION_OUT) {
+        if (action == CallReceiver.ACTION_OUT) {
             savedNumber = extras.getString(CallReceiver.EXTRA_PHONE_NUMBER)
-            Log.d(TAG, "savedNumber：$savedNumber")
+            Log.d(TAG, "ACTION_OUT received")
         } else {
-            val stateStr = extras.getString(TelephonyManager.EXTRA_STATE)
+            val stateStr = extras.getString(TelephonyManager.EXTRA_STATE) ?: return
             val number = extras.getString(TelephonyManager.EXTRA_INCOMING_NUMBER)
             savedNumber = number
-            Log.d(TAG, "stateStr：$stateStr，savedNumber：$savedNumber")
-            var state = 0
-
-            //遍历intent.extras的所有key，打印出内容
-            for (key in extras.keySet()) {
-                Log.d(TAG, "key：$key，value：${extras.get(key)}")
-            }
-
-            when (stateStr) {
-                TelephonyManager.EXTRA_STATE_IDLE -> state = TelephonyManager.CALL_STATE_IDLE
-                TelephonyManager.EXTRA_STATE_OFFHOOK -> state = TelephonyManager.CALL_STATE_OFFHOOK
-                TelephonyManager.EXTRA_STATE_RINGING -> state = TelephonyManager.CALL_STATE_RINGING
+            Log.d(TAG, "stateStr：$stateStr")
+            val state = when (stateStr) {
+                TelephonyManager.EXTRA_STATE_IDLE -> TelephonyManager.CALL_STATE_IDLE
+                TelephonyManager.EXTRA_STATE_OFFHOOK -> TelephonyManager.CALL_STATE_OFFHOOK
+                TelephonyManager.EXTRA_STATE_RINGING -> TelephonyManager.CALL_STATE_RINGING
+                else -> return
             }
             onCallStateChanged(context, state, number)
         }

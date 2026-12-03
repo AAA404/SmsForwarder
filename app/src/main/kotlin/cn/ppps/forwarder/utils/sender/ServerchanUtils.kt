@@ -46,8 +46,6 @@ class ServerchanUtils {
                 String.format("https://sctapi.ftqq.com/%s.send", setting.sendKey) // 默认推送地址
             }
 
-            Log.i(TAG, "requestUrl:$requestUrl")
-
             val request = XHttp.post(requestUrl)
                 .params("title", title)
                 .params("desp", content)
@@ -72,7 +70,7 @@ class ServerchanUtils {
 
                     override fun onSuccess(response: String) {
                         Log.i(TAG, response)
-                        val resp = Gson().fromJson(response, ServerchanResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, ServerchanResult::class.java) }.getOrNull()
                         val status = if (resp?.code == 0L) 2 else 0
                         SendUtils.updateLogs(logId, status, response)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)

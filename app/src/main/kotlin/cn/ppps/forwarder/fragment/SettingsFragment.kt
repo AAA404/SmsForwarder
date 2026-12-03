@@ -27,6 +27,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.ColorRes
 import androidx.annotation.RequiresApi
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
@@ -85,18 +86,21 @@ import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xui.widget.actionbar.TitleBar
+import com.xuexiang.xui.widget.picker.widget.OptionsPickerView
 import com.xuexiang.xui.widget.picker.widget.builder.OptionsPickerBuilder
 import com.xuexiang.xui.widget.picker.widget.listener.OnOptionsSelectListener
 import com.xuexiang.xutil.XUtil
 import com.xuexiang.xutil.XUtil.getPackageManager
 import com.xuexiang.xutil.file.FileUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 @Suppress("SpellCheckingInspection", "PrivatePropertyName")
 @Page(name = "通用设置")
@@ -118,16 +122,20 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
     private val presetChipIdByPresetId = LinkedHashMap<String, Int>()
     private val presetIdByChipId = HashMap<Int, String>()
 
+    private val rootOpSeq = AtomicInteger(0)
     private var rootActionJob: Job? = null
     private var rootStatusJob: Job? = null
     private var rootSeekBarDebounceJob: Job? = null
+    private var notifyUpdateDebounceJob: Job? = null
+    private var activeDialog: AlertDialog? = null
+    private var activePicker: OptionsPickerView<*>? = null
 
     // 已安装 App 信息列表
     private val appListSpinnerList = ArrayList<AppListAdapterItem>()
     private lateinit var appListSpinnerAdapter: AppListSpinnerAdapter<*>
     private val appListObserver = Observer { it: String ->
         Log.d(TAG, "EVENT_LOAD_APP_LIST: $it")
-        initAppSpinner()
+        initAppSpinner(allowEnqueue = false)
     }
 
     override fun viewBindingInflate(
@@ -202,22 +210,46 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
     override fun onResume() {
         super.onResume()
-        initAppSpinner()
+        if (!isHidden) {
+            refreshVisibleState()
+        }
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) {
+            refreshVisibleState()
+        }
+    }
+
+    private fun refreshVisibleState() {
+        if (!isAdded || binding == null) return
+        initAppSpinner(allowEnqueue = true)
         refreshBatteryOptimizationSwitch()
         updateRootExcludeRecentsHint()
         updateAboutSummary()
-        if (SettingUtils.enableRootKeepAlive) {
-            refreshRootKeepAliveStatus(useRoot = true, showLoading = false)
-        } else {
-            renderKeepAliveHeroStandard()
+        if (rootActionJob?.isActive != true) {
+            if (SettingUtils.enableRootKeepAlive) {
+                refreshRootKeepAliveStatus(useRoot = true, showLoading = false)
+            } else {
+                renderKeepAliveHeroStandard()
+            }
         }
     }
 
     override fun onDestroyView() {
         initViewsFinished = false
+        notifyUpdateDebounceJob?.cancel()
+        notifyUpdateDebounceJob = null
         rootSeekBarDebounceJob?.cancel()
+        rootSeekBarDebounceJob = null
         rootStatusJob?.cancel()
-        rootActionJob?.cancel()
+        rootStatusJob = null
+        // Do NOT cancel rootActionJob: in-flight root apply / disableAndClean must finish cleanly
+        activeDialog?.dismiss()
+        activeDialog = null
+        runCatching { activePicker?.dismissImmediately() }
+        activePicker = null
         super.onDestroyView()
     }
 
@@ -293,9 +325,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             }
 
             R.id.row_silent_period -> {
+                val ctx = requireContext()
                 val safeStart = SettingUtils.silentPeriodStart.coerceIn(0, mTimeOption.lastIndex)
                 val safeEnd = SettingUtils.silentPeriodEnd.coerceIn(0, mTimeOption.lastIndex)
-                OptionsPickerBuilder(context, OnOptionsSelectListener { _: View?, options1: Int, options2: Int, _: Int ->
+                runCatching { activePicker?.dismissImmediately() }
+                activePicker = OptionsPickerBuilder(ctx, OnOptionsSelectListener { _: View?, options1: Int, options2: Int, _: Int ->
                     SettingUtils.silentPeriodStart = options1
                     SettingUtils.silentPeriodEnd = options2
                     updateSilentPeriodSummary()
@@ -303,6 +337,14 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                     if (summary.isNotEmpty()) XToastUtils.toast(summary)
                     return@OnOptionsSelectListener false
                 }).setTitleText(getString(R.string.select_time_period))
+                    .setBgColor(ContextCompat.getColor(ctx, R.color.md_surface_container_high))
+                    .setTitleBgColor(ContextCompat.getColor(ctx, R.color.md_surface_container))
+                    .setTitleColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
+                    .setCancelColor(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
+                    .setSubmitColor(ContextCompat.getColor(ctx, R.color.md_primary))
+                    .setDividerColor(ContextCompat.getColor(ctx, R.color.md_outline_variant))
+                    .setTextColorCenter(ContextCompat.getColor(ctx, R.color.md_on_surface))
+                    .setTextColorOut(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
                     .setSelectOptions(safeStart, safeEnd)
                     .build<Any>().also {
                         it.setNPicker(mTimeOption, mTimeOption)
@@ -508,21 +550,31 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         val appContext = context?.applicationContext ?: return
         rootSeekBarDebounceJob?.cancel()
         rootStatusJob?.cancel()
-        rootActionJob?.cancel()
+        val opId = rootOpSeq.incrementAndGet()
 
         renderRootKeepAliveChecking()
         setRootActionButtonsEnabled(false)
 
         val config = SettingUtils.buildRootKeepAliveConfig(enabledOverride = true)
-        rootActionJob = viewLifecycleOwner.lifecycleScope.launch {
+        val scope = (appContext as? App)?.applicationScope ?: viewLifecycleOwner.lifecycleScope
+        rootActionJob = scope.launch(Dispatchers.Main.immediate) {
             val currentJob = coroutineContext[Job]
             try {
-                val report = RootKeepAliveManager.requestRootAndApply(appContext, config)
-                if (binding == null || !isAdded) return@launch
+                val report = withContext(NonCancellable) {
+                    val result = RootKeepAliveManager.requestRootAndApply(appContext, config)
+                    if (rootOpSeq.get() == opId) {
+                        if (result.rootGranted) {
+                            SettingUtils.enableRootKeepAlive = true
+                        } else if (revertOnDenied) {
+                            SettingUtils.enableRootKeepAlive = false
+                        }
+                    }
+                    result
+                }
+                if (binding == null || !isAdded || rootOpSeq.get() != opId) return@launch
 
                 if (!report.rootGranted) {
                     if (revertOnDenied) {
-                        SettingUtils.enableRootKeepAlive = false
                         setRootSwitchWithoutRecursion(false)
                         binding?.layoutRootKeepAliveDetail?.visibility = View.GONE
                     }
@@ -531,7 +583,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                     return@launch
                 }
 
-                SettingUtils.enableRootKeepAlive = true
+                setRootSwitchWithoutRecursion(true)
                 binding?.layoutRootKeepAliveDetail?.visibility = View.VISIBLE
                 renderRootKeepAliveStatus(report.status)
                 if (showToast) {
@@ -550,7 +602,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                 throw e
             } catch (t: Throwable) {
                 Log.e(TAG, "applyRootKeepAliveNow failed: ${t.message}")
-                if (binding == null || !isAdded) return@launch
+                if (binding == null || !isAdded || rootOpSeq.get() != opId) return@launch
                 if (revertOnDenied && !SettingUtils.enableRootKeepAlive) {
                     setRootSwitchWithoutRecursion(false)
                     binding?.layoutRootKeepAliveDetail?.visibility = View.GONE
@@ -569,19 +621,20 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         val appContext = context?.applicationContext ?: return
         rootSeekBarDebounceJob?.cancel()
         rootStatusJob?.cancel()
-        rootActionJob?.cancel()
+        val opId = rootOpSeq.incrementAndGet()
 
         SettingUtils.enableRootKeepAlive = false
         binding?.layoutRootKeepAliveDetail?.visibility = View.GONE
         setRootActionButtonsEnabled(true)
         renderKeepAliveHeroStandard()
 
-        rootActionJob = viewLifecycleOwner.lifecycleScope.launch {
+        val scope = (appContext as? App)?.applicationScope ?: viewLifecycleOwner.lifecycleScope
+        rootActionJob = scope.launch(Dispatchers.Main.immediate) {
             try {
                 withContext(NonCancellable) {
                     RootKeepAliveManager.disableAndClean(appContext)
                 }
-                if (binding != null && isAdded) {
+                if (binding != null && isAdded && rootOpSeq.get() == opId) {
                     XToastUtils.info(R.string.root_watchdog_stopped_toast)
                 }
             } catch (e: CancellationException) {
@@ -1310,7 +1363,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                 SettingUtils.cancelExtraAppNotify = textAppList.text.toString()
                     .trim()
                     .replace("\r", "")
-                    .replace("\n+", "\n")
+                    .replace(Regex("\\n+"), "\n")
                     .removeSuffix("\n")
             }
         })
@@ -1325,7 +1378,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                 SettingUtils.appNotifyBlacklist = textBlacklist.text.toString()
                     .trim()
                     .replace("\r", "")
-                    .replace("\n+", "\n")
+                    .replace(Regex("\\n+"), "\n")
                     .removeSuffix("\n")
             }
         })
@@ -1466,17 +1519,17 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         val locale = getCurrentAppLocale()
 
         if (presetId == TemplatePresets.PRESET_CUSTOM) {
-            TemplatePresets.applyPreset(TemplatePresets.PRESET_CUSTOM)
+            TemplatePresets.applyPreset(TemplatePresets.PRESET_CUSTOM, locale)
             isUpdatingTemplateUi = true
             b.etTitleTemplate.setText(SettingUtils.titleTemplate)
             b.etSmsTemplate.setText(SettingUtils.smsTemplate)
             presetChipIdByPresetId[presetId]?.let { b.cgTemplatePresets.check(it) }
             isUpdatingTemplateUi = false
         } else {
-            val applied = TemplatePresets.applyPreset(presetId)
+            val applied = TemplatePresets.applyPreset(presetId, locale)
             isUpdatingTemplateUi = true
             b.etTitleTemplate.setText(applied?.titleTemplate.orEmpty())
-            b.etSmsTemplate.setText(applied?.bodyTemplate.orEmpty())
+            b.etSmsTemplate.setText(applied?.bodyTemplateForLocale(locale).orEmpty())
             presetChipIdByPresetId[presetId]?.let { b.cgTemplatePresets.check(it) }
             isUpdatingTemplateUi = false
         }
@@ -1487,13 +1540,14 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
     private fun customizeFromActivePreset() {
         val b = binding ?: return
+        val locale = getCurrentAppLocale()
         val activePreset = TemplatePresets.findById(currentPresetId)
         val seedTitle = SettingUtils.titleTemplate.ifBlank { activePreset?.titleTemplate.orEmpty() }
-        val seedBody = SettingUtils.smsTemplate.ifBlank { activePreset?.bodyTemplate.orEmpty() }
+        val seedBody = SettingUtils.smsTemplate.ifBlank { activePreset?.bodyTemplateForLocale(locale).orEmpty() }
 
         SettingUtils.titleTemplate = seedTitle
         SettingUtils.smsTemplate = seedBody
-        TemplatePresets.applyPreset(TemplatePresets.PRESET_CUSTOM)
+        TemplatePresets.applyPreset(TemplatePresets.PRESET_CUSTOM, locale)
         currentPresetId = TemplatePresets.PRESET_CUSTOM
 
         isUpdatingTemplateUi = true
@@ -1502,7 +1556,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         presetChipIdByPresetId[TemplatePresets.PRESET_CUSTOM]?.let { b.cgTemplatePresets.check(it) }
         isUpdatingTemplateUi = false
 
-        syncTemplatePresetUi(getCurrentAppLocale())
+        syncTemplatePresetUi(locale)
         renderTemplatePreview()
         b.etSmsTemplate.requestFocus()
         b.etSmsTemplate.setSelection(b.etSmsTemplate.text?.length ?: 0)
@@ -1551,7 +1605,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             titleTemplate = titleTpl,
             bodyTemplate = bodyTpl,
             sampleType = currentSampleType,
-            deviceNameOverride = deviceOverride
+            deviceNameOverride = deviceOverride,
+            locale = getCurrentAppLocale()
         )
 
         b.tvPreviewTitle.text = preview.title.ifBlank { getString(R.string.app_name) }
@@ -1618,7 +1673,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         container.addView(tvValue)
         container.addView(slider)
 
-        MaterialAlertDialogBuilder(ctx)
+        activeDialog?.dismiss()
+        activeDialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.filtering_duplicate_messages)
             .setView(container)
             .setNegativeButton(R.string.cancel, null)
@@ -1729,7 +1785,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
         val scroll = ScrollView(ctx).apply { addView(container) }
 
-        MaterialAlertDialogBuilder(ctx)
+        activeDialog?.dismiss()
+        activeDialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.retry_interval)
             .setView(scroll)
             .setNegativeButton(R.string.cancel, null)
@@ -1878,10 +1935,22 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             override fun afterTextChanged(s: Editable) {
                 val notifyContent = etNotifyContent.text.toString().trim()
                 SettingUtils.notifyContent = notifyContent
-                val updateIntent = Intent(context, ForegroundService::class.java)
-                updateIntent.action = ACTION_UPDATE_NOTIFICATION
-                updateIntent.putExtra(EXTRA_UPDATE_NOTIFICATION, notifyContent)
-                context?.let { ContextCompat.startForegroundService(it, updateIntent) }
+                if (!initViewsFinished) return
+                notifyUpdateDebounceJob?.cancel()
+                notifyUpdateDebounceJob = viewLifecycleOwner.lifecycleScope.launch {
+                    delay(300L)
+                    val ctx = context ?: return@launch
+                    if (!isAdded || !ForegroundService.isRunning) return@launch
+                    try {
+                        val updateIntent = Intent(ctx, ForegroundService::class.java).apply {
+                            action = ACTION_UPDATE_NOTIFICATION
+                            putExtra(EXTRA_UPDATE_NOTIFICATION, SettingUtils.notifyContent)
+                        }
+                        ctx.startService(updateIntent)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "updateNotification startService skipped: ${e.message}")
+                    }
+                }
             }
         })
     }
@@ -2091,7 +2160,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             BuildConfig.GIT_COMMIT_ID,
             cacheSize
         )
-        MaterialAlertDialogBuilder(ctx)
+        activeDialog?.dismiss()
+        activeDialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.app_name)
             .setMessage(message)
             .setNeutralButton(R.string.settings_clear_cache) { _, _ ->
@@ -2266,7 +2336,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
     // ==================== Installed App Spinner & UI Helpers ====================
 
-    private fun initAppSpinner() {
+    private fun initAppSpinner(allowEnqueue: Boolean = true) {
         val b = binding ?: return
         if (!SettingUtils.enableLoadAppList) {
             b.layoutSpApp.visibility = View.GONE
@@ -2274,8 +2344,10 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         }
 
         if (App.UserAppList.isEmpty() && App.SystemAppList.isEmpty()) {
-            val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
-            WorkManager.getInstance(XUtil.getContext()).enqueue(request)
+            if (allowEnqueue) {
+                val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
+                WorkManager.getInstance(XUtil.getContext()).enqueue(request)
+            }
             return
         }
 

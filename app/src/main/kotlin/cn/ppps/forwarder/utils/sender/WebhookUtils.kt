@@ -54,7 +54,6 @@ class WebhookUtils {
             }
 
             var requestUrl: String = setting.webServer //推送地址
-            Log.i(TAG, "requestUrl:$requestUrl")
 
             val timestamp = System.currentTimeMillis()
             val orgContent: String = msgInfo.content
@@ -63,7 +62,8 @@ class WebhookUtils {
             val simInfo: String = msgInfo.simInfo
             val receiveTimeTag = Regex("\\[receive_time(:(.*?))?]")
 
-            var sign = ""
+            var rawSign = ""
+            var encodedSign = ""
             if (!TextUtils.isEmpty(setting.secret)) {
                 val stringToSign = "$timestamp\n" + setting.secret
                 val mac = Mac.getInstance("HmacSHA256")
@@ -74,21 +74,20 @@ class WebhookUtils {
                     )
                 )
                 val signData = mac.doFinal(stringToSign.toByteArray(StandardCharsets.UTF_8))
-                sign = URLEncoder.encode(String(Base64.encode(signData, Base64.NO_WRAP)), "UTF-8")
+                rawSign = String(Base64.encode(signData, Base64.NO_WRAP))
+                encodedSign = URLEncoder.encode(rawSign, "UTF-8")
             }
 
             var webParams = setting.webParams.trim()
             //提取 webParams 中 md5([变量名1]+[变量名2]+[变量名3]+'自定义内容') 替换为 md5 值
-            webParams = replaceMd5Template(webParams, msgInfo, from, content, orgContent, deviceMark, appVersion, simInfo, receiveTimeTag, timestamp, sign)
+            webParams = replaceMd5Template(webParams, msgInfo, from, content, orgContent, deviceMark, appVersion, simInfo, receiveTimeTag, timestamp, encodedSign)
 
             //支持HTTP基本认证(Basic Authentication)
             val regex = "^(https?://)([^:]+):([^@]+)@(.+)"
             val matches = Regex(regex, RegexOption.IGNORE_CASE).findAll(requestUrl).toList()
                 .flatMap(MatchResult::groupValues)
-            Log.i(TAG, "matches = $matches")
             if (matches.isNotEmpty()) {
                 requestUrl = matches[1] + matches[4]
-                Log.i(TAG, "requestUrl:$requestUrl")
             }
 
             //通过`Content-Type=applicaton/json`指定请求体为`json`格式
@@ -98,10 +97,10 @@ class WebhookUtils {
             var mediaType = "text/plain"
             for ((key, value) in setting.headers.entries) {
                 if (key.equals("Content-Type", ignoreCase = true)) {
-                    if (value.contains("application/json")) {
+                    if (value.contains("application/json", ignoreCase = true)) {
                         isJson = true
                         break
-                    } else if (value.startsWith("text/")) {
+                    } else if (value.startsWith("text/", ignoreCase = true)) {
                         isText = true
                         mediaType = value
                         break
@@ -110,60 +109,45 @@ class WebhookUtils {
             }
 
             val request = if (setting.method == "GET" && TextUtils.isEmpty(webParams)) {
-                setting.webServer += (if (setting.webServer.contains("?")) "&" else "?") + "from=" + URLEncoder.encode(
-                    from,
-                    "UTF-8"
-                )
-                requestUrl += "&content=" + URLEncoder.encode(content, "UTF-8")
-                if (!TextUtils.isEmpty(sign)) {
-                    requestUrl += "&timestamp=$timestamp"
-                    requestUrl += "&sign=$sign"
-                }
-                Log.d(TAG, "method = GET, Url = $requestUrl")
+                requestUrl = buildDefaultGetUrl(requestUrl, from, content, timestamp, encodedSign)
+                Log.d(TAG, "method = GET (default params)")
                 XHttp.get(requestUrl).keepJson(true)
             } else if (setting.method == "GET" && !TextUtils.isEmpty(webParams)) {
-                webParams = msgInfo.replaceTemplate(webParams, "", "URLEncoder", rule?.title ?: "")
-                webParams = webParams.replace("[from]", URLEncoder.encode(from, "UTF-8"))
-                    .replace("[content]", URLEncoder.encode(content, "UTF-8"))
-                    .replace("[msg]", URLEncoder.encode(content, "UTF-8"))
-                    .replace("[org_content]", URLEncoder.encode(orgContent, "UTF-8"))
-                    .replace("[device_mark]", URLEncoder.encode(deviceMark, "UTF-8"))
-                    .replace("[app_version]", URLEncoder.encode(appVersion, "UTF-8"))
-                    .replace("[title]", URLEncoder.encode(simInfo, "UTF-8"))
-                    .replace("[card_slot]", URLEncoder.encode(simInfo, "UTF-8"))
-                    .replace(receiveTimeTag) {
-                        val format = it.groups[2]?.value
-                        URLEncoder.encode(formatDateTime(msgInfo.date, format), "UTF-8")
-                    }
-                    .replace("\n", "%0A")
-                if (!TextUtils.isEmpty(setting.secret)) {
-                    webParams = webParams.replace("[timestamp]", timestamp.toString())
-                        .replace("[sign]", URLEncoder.encode(sign, "UTF-8"))
-                }
-                requestUrl += if (webParams.startsWith("/")) {
-                    webParams
-                } else {
-                    (if (requestUrl.contains("?")) "&" else "?") + webParams
-                }
-                Log.d(TAG, "method = GET, Url = $requestUrl")
+                requestUrl = buildCustomGetUrl(
+                    baseUrl = requestUrl,
+                    webParams = webParams,
+                    msgInfo = msgInfo,
+                    ruleTitle = rule?.title ?: "",
+                    from = from,
+                    content = content,
+                    orgContent = orgContent,
+                    deviceMark = deviceMark,
+                    appVersion = appVersion,
+                    simInfo = simInfo,
+                    receiveTimeTag = receiveTimeTag,
+                    timestamp = timestamp,
+                    encodedSign = encodedSign,
+                    hasSecret = !TextUtils.isEmpty(setting.secret)
+                )
+                Log.d(TAG, "method = GET (custom params)")
                 XHttp.get(requestUrl).keepJson(true)
             } else if (webParams.isNotEmpty() && (isJson || isText || webParams.startsWith("{"))) {
-                webParams = msgInfo.replaceTemplate(webParams, "", "Gson", rule?.title ?: "")
-                val bodyMsg = webParams.replace("[from]", from)
-                    .replace("[content]", escapeJson(content))
-                    .replace("[msg]", escapeJson(content))
-                    .replace("[org_content]", escapeJson(orgContent))
-                    .replace("[device_mark]", escapeJson(deviceMark))
-                    .replace("[app_version]", appVersion)
-                    .replace("[title]", escapeJson(simInfo))
-                    .replace("[card_slot]", escapeJson(simInfo))
-                    .replace(receiveTimeTag) {
-                        val format = it.groups[2]?.value
-                        formatDateTime(msgInfo.date, format)
-                    }
-                    .replace("[timestamp]", timestamp.toString())
-                    .replace("[sign]", sign)
-                Log.d(TAG, "method = ${setting.method}, Url = $requestUrl, bodyMsg = $bodyMsg")
+                val bodyMsg = buildBodyPayload(
+                    webParams = webParams,
+                    isText = isText,
+                    msgInfo = msgInfo,
+                    ruleTitle = rule?.title ?: "",
+                    from = from,
+                    content = content,
+                    orgContent = orgContent,
+                    deviceMark = deviceMark,
+                    appVersion = appVersion,
+                    simInfo = simInfo,
+                    receiveTimeTag = receiveTimeTag,
+                    timestamp = timestamp,
+                    sign = encodedSign
+                )
+                Log.d(TAG, "method = ${setting.method}, isText = $isText")
                 if (isText) {
                     when (setting.method) {
                         "PUT" -> XHttp.put(requestUrl).keepJson(true).upString(bodyMsg, mediaType)
@@ -180,37 +164,31 @@ class WebhookUtils {
             } else {
                 if (webParams.isEmpty()) {
                     webParams = "from=[from]&content=[content]&timestamp=[timestamp]"
-                    if (!TextUtils.isEmpty(sign)) webParams += "&sign=[sign]"
+                    if (!TextUtils.isEmpty(rawSign)) webParams += "&sign=[sign]"
                 }
-                Log.d(TAG, "method = ${setting.method}, Url = $requestUrl")
+                Log.d(TAG, "method = ${setting.method} (form)")
                 val postRequest = when (setting.method) {
                     "PUT" -> XHttp.put(requestUrl).keepJson(true)
                     "PATCH" -> XHttp.patch(requestUrl).keepJson(true)
                     else -> XHttp.post(requestUrl).keepJson(true)
                 }
-                webParams = msgInfo.replaceTemplate(webParams, "", "", rule?.title ?: "")
-                webParams.trim('&').split("&").forEach {
-                    val sepIndex = it.indexOf("=")
-                    if (sepIndex != -1) {
-                        val key = it.substring(0, sepIndex).trim()
-                        val value = it.substring(sepIndex + 1).trim()
-                        postRequest.params(
-                            key, value.replace("[from]", from)
-                                .replace("[content]", content)
-                                .replace("[msg]", content)
-                                .replace("[org_content]", orgContent)
-                                .replace("[device_mark]", deviceMark)
-                                .replace("[app_version]", appVersion)
-                                .replace("[title]", simInfo)
-                                .replace("[card_slot]", simInfo)
-                                .replace(receiveTimeTag) { t ->
-                                    val format = t.groups[2]?.value
-                                    formatDateTime(msgInfo.date, format)
-                                }
-                                .replace("[timestamp]", timestamp.toString())
-                                .replace("[sign]", sign)
-                        )
-                    }
+                // 先按 & / = 拆分参数对，再分别展开模板与占位符，防止消息正文含 & 或 = 破坏表单字段
+                val formPairs = buildFormParams(
+                    webParams = webParams,
+                    msgInfo = msgInfo,
+                    ruleTitle = rule?.title ?: "",
+                    from = from,
+                    content = content,
+                    orgContent = orgContent,
+                    deviceMark = deviceMark,
+                    appVersion = appVersion,
+                    simInfo = simInfo,
+                    receiveTimeTag = receiveTimeTag,
+                    timestamp = timestamp,
+                    rawSign = rawSign
+                )
+                for ((key, value) in formPairs) {
+                    postRequest.params(key, value)
                 }
                 postRequest
             }
@@ -239,8 +217,6 @@ class WebhookUtils {
                 //代理的鉴权账号密码
                 if (setting.proxyAuthenticator && (!TextUtils.isEmpty(setting.proxyUsername) || !TextUtils.isEmpty(setting.proxyPassword))
                 ) {
-                    Log.i(TAG, "proxyUsername = ${setting.proxyUsername}, proxyPassword = ${setting.proxyPassword}")
-
                     if (setting.proxyType == Proxy.Type.HTTP) {
                         request.okproxyAuthenticator { _: Route?, response: Response ->
                             //设置代理服务器账号密码
@@ -265,7 +241,7 @@ class WebhookUtils {
                 .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000) //超时重试叠加延时
                 .timeStamp(true) //url自动追加时间戳，避免缓存
                 .addInterceptor(LoggingInterceptor(logId)) //增加一个log拦截器, 记录请求日志
-                .addInterceptor(NoContentInterceptor(logId)) //拦截 HTTP 204 响应
+                .addInterceptor(NoContentInterceptor(logId)) //将 HTTP 204/空2xx 在拦截器内规整为 HTTP 200
                 .execute(object : SimpleCallBack<String>() {
 
                     override fun onError(e: ApiException) {
@@ -285,6 +261,157 @@ class WebhookUtils {
 
                 })
 
+        }
+
+        internal fun buildDefaultGetUrl(
+            baseUrl: String,
+            from: String,
+            content: String,
+            timestamp: Long,
+            encodedSign: String
+        ): String {
+            val sep = if (baseUrl.contains("?")) "&" else "?"
+            val sb = StringBuilder(baseUrl)
+            sb.append(sep).append("from=").append(URLEncoder.encode(from, "UTF-8"))
+            sb.append("&content=").append(URLEncoder.encode(content, "UTF-8"))
+            if (encodedSign.isNotEmpty()) {
+                sb.append("&timestamp=").append(timestamp)
+                sb.append("&sign=").append(encodedSign)
+            }
+            return sb.toString()
+        }
+
+        internal fun buildCustomGetUrl(
+            baseUrl: String,
+            webParams: String,
+            msgInfo: MsgInfo,
+            ruleTitle: String,
+            from: String,
+            content: String,
+            orgContent: String,
+            deviceMark: String,
+            appVersion: String,
+            simInfo: String,
+            receiveTimeTag: Regex,
+            timestamp: Long,
+            encodedSign: String,
+            hasSecret: Boolean
+        ): String {
+            var params = msgInfo.replaceTemplate(webParams, "", "URLEncoder", ruleTitle)
+            params = params.replace("[from]", URLEncoder.encode(from, "UTF-8"))
+                .replace("[content]", URLEncoder.encode(content, "UTF-8"))
+                .replace("[msg]", URLEncoder.encode(content, "UTF-8"))
+                .replace("[org_content]", URLEncoder.encode(orgContent, "UTF-8"))
+                .replace("[device_mark]", URLEncoder.encode(deviceMark, "UTF-8"))
+                .replace("[app_version]", URLEncoder.encode(appVersion, "UTF-8"))
+                .replace("[title]", URLEncoder.encode(simInfo, "UTF-8"))
+                .replace("[card_slot]", URLEncoder.encode(simInfo, "UTF-8"))
+                .replace(receiveTimeTag) {
+                    val format = it.groups[2]?.value
+                    URLEncoder.encode(formatDateTime(msgInfo.date, format), "UTF-8")
+                }
+                .replace("\n", "%0A")
+            if (hasSecret) {
+                // encodedSign 已做过一次 URL 编码，避免重复编码破坏 HMAC 签名校验
+                params = params.replace("[timestamp]", timestamp.toString())
+                    .replace("[sign]", encodedSign)
+            }
+            return if (params.startsWith("/")) {
+                baseUrl + params
+            } else {
+                baseUrl + (if (baseUrl.contains("?")) "&" else "?") + params
+            }
+        }
+
+        internal fun buildBodyPayload(
+            webParams: String,
+            isText: Boolean,
+            msgInfo: MsgInfo,
+            ruleTitle: String,
+            from: String,
+            content: String,
+            orgContent: String,
+            deviceMark: String,
+            appVersion: String,
+            simInfo: String,
+            receiveTimeTag: Regex,
+            timestamp: Long,
+            sign: String
+        ): String {
+            val encoder = if (isText) "" else "Gson"
+            val expanded = msgInfo.replaceTemplate(webParams, "", encoder, ruleTitle)
+            return if (isText) {
+                expanded.replace("[from]", from)
+                    .replace("[content]", content)
+                    .replace("[msg]", content)
+                    .replace("[org_content]", orgContent)
+                    .replace("[device_mark]", deviceMark)
+                    .replace("[app_version]", appVersion)
+                    .replace("[title]", simInfo)
+                    .replace("[card_slot]", simInfo)
+                    .replace(receiveTimeTag) {
+                        val format = it.groups[2]?.value
+                        formatDateTime(msgInfo.date, format)
+                    }
+                    .replace("[timestamp]", timestamp.toString())
+                    .replace("[sign]", sign)
+            } else {
+                expanded.replace("[from]", escapeJson(from))
+                    .replace("[content]", escapeJson(content))
+                    .replace("[msg]", escapeJson(content))
+                    .replace("[org_content]", escapeJson(orgContent))
+                    .replace("[device_mark]", escapeJson(deviceMark))
+                    .replace("[app_version]", escapeJson(appVersion))
+                    .replace("[title]", escapeJson(simInfo))
+                    .replace("[card_slot]", escapeJson(simInfo))
+                    .replace(receiveTimeTag) {
+                        val format = it.groups[2]?.value
+                        escapeJson(formatDateTime(msgInfo.date, format))
+                    }
+                    .replace("[timestamp]", timestamp.toString())
+                    .replace("[sign]", escapeJson(sign))
+            }
+        }
+
+        internal fun buildFormParams(
+            webParams: String,
+            msgInfo: MsgInfo,
+            ruleTitle: String,
+            from: String,
+            content: String,
+            orgContent: String,
+            deviceMark: String,
+            appVersion: String,
+            simInfo: String,
+            receiveTimeTag: Regex,
+            timestamp: Long,
+            rawSign: String
+        ): List<Pair<String, String>> {
+            val result = mutableListOf<Pair<String, String>>()
+            webParams.trim('&').split("&").forEach { entry ->
+                val sepIndex = entry.indexOf("=")
+                if (sepIndex != -1) {
+                    val key = entry.substring(0, sepIndex).trim()
+                    val rawValue = entry.substring(sepIndex + 1).trim()
+                    val expanded = msgInfo.replaceTemplate(rawValue, "", "", ruleTitle)
+                        .replace("[from]", from)
+                        .replace("[content]", content)
+                        .replace("[msg]", content)
+                        .replace("[org_content]", orgContent)
+                        .replace("[device_mark]", deviceMark)
+                        .replace("[app_version]", appVersion)
+                        .replace("[title]", simInfo)
+                        .replace("[card_slot]", simInfo)
+                        .replace(receiveTimeTag) { t ->
+                            val format = t.groups[2]?.value
+                            formatDateTime(msgInfo.date, format)
+                        }
+                        .replace("[timestamp]", timestamp.toString())
+                        .replace("[sign]", rawSign)
+                    result.add(key to expanded)
+                }
+            }
+            return result
         }
 
         //JSON需要转义的字符

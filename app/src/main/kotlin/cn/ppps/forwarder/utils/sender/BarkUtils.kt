@@ -17,7 +17,6 @@ import com.google.gson.Gson
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
-import java.net.URLEncoder
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.IvParameterSpec
@@ -50,12 +49,10 @@ class BarkUtils {
             }
 
             val requestUrl: String = setting.server //推送地址
-            Log.i(TAG, "requestUrl:$requestUrl")
 
             //支持HTTP基本认证(Basic Authentication)
             val regex = "^(https?://)([^:]+):([^@]+)@(.+)"
             val matches = Regex(regex, RegexOption.IGNORE_CASE).findAll(requestUrl).toList().flatMap(MatchResult::groupValues)
-            Log.i(TAG, "matches = $matches")
             val request = if (matches.isNotEmpty()) {
                 XHttp.post(matches[1] + matches[4]).addInterceptor(BasicAuthInterceptor(matches[2], matches[3]))
             } else {
@@ -91,24 +88,22 @@ class BarkUtils {
             }
 
             val requestMsg: String = Gson().toJson(msgMap)
-            Log.i(TAG, "requestMsg:$requestMsg")
-            //推送加密
+            //推送加密（使用局部变量 effectiveIv 避免原地修改 setting.iv，并始终在非 ECB 模式下附带 iv 参数）
             if (setting.transformation.isNullOrBlank() || "none" == setting.transformation || setting.key.isNullOrBlank()) {
                 request.upJson(requestMsg)
             } else {
                 val transformation = setting.transformation.replace("AES128", "AES").replace("AES192", "AES").replace("AES256", "AES")
-                if (setting.iv.isNullOrBlank()) {
+                val effectiveIv = if (setting.iv.isNullOrBlank()) {
                     // 留空则随机产生，GCM用12位，其他用16位
                     val ivLength = if (setting.transformation.contains("GCM")) 12 else 16
-                    setting.iv = RandomUtils.getRandomNumbersAndLetters(ivLength).toString()
-                    request.params("iv", URLEncoder.encode(setting.iv, "UTF-8"))
+                    RandomUtils.getRandomNumbersAndLetters(ivLength).toString()
+                } else {
+                    setting.iv
                 }
-                val ciphertext = encrypt(requestMsg, transformation, setting.key, setting.iv)
-                //Log.d(TAG, "ciphertext: $ciphertext")
-                //val plainText = decrypt(ciphertext, transformation, setting.key, setting.iv)
-                //Log.d(TAG, "plainText: $plainText")
-                //request.params("ciphertext", URLEncoder.encode(ciphertext, "UTF-8"))
-                //request.params("iv", URLEncoder.encode(setting.iv, "UTF-8"))
+                if (!transformation.contains("ECB")) {
+                    request.params("iv", effectiveIv)
+                }
+                val ciphertext = encrypt(requestMsg, transformation, setting.key, effectiveIv)
                 request.params("ciphertext", ciphertext)
                 request.headers("Content-Type", "application/x-www-form-urlencoded")
             }
@@ -132,7 +127,7 @@ class BarkUtils {
                     override fun onSuccess(response: String) {
                         Log.i(TAG, response)
 
-                        val resp = Gson().fromJson(response, BarkResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, BarkResult::class.java) }.getOrNull()
                         val status = if (resp?.code == 200L) 2 else 0
                         SendUtils.updateLogs(logId, status, response)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)

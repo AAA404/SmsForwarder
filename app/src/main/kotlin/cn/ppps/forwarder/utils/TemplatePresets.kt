@@ -60,13 +60,17 @@ data class TemplatePreset(
     val subtitleEn: String,
     val titleTemplate: String,
     val bodyTemplate: String,
-    val isRecommended: Boolean = false
+    val isRecommended: Boolean = false,
+    val bodyTemplateEn: String = ""
 ) {
     fun displayName(locale: Locale = Locale.getDefault()): String =
         if (locale.language.startsWith("zh")) nameZh else nameEn
 
     fun displaySubtitle(locale: Locale = Locale.getDefault()): String =
         if (locale.language.startsWith("zh")) subtitleZh else subtitleEn
+
+    fun bodyTemplateForLocale(locale: Locale = Locale.getDefault()): String =
+        if (!locale.language.startsWith("zh") && bodyTemplateEn.isNotEmpty()) bodyTemplateEn else bodyTemplate
 }
 
 data class BarkTitleQuickPreset(
@@ -140,7 +144,8 @@ object TemplatePresets {
             subtitleZh = "清晰分隔线与字段标签，适配 Telegram / 企微 / 钉钉 / 飞书 / 邮件 / Bark",
             subtitleEn = "Clean divider & structured metadata for Telegram, WeCom, DingTalk, Email & Bark",
             titleTemplate = "[${TemplateTags.TAG_TYPE_LABEL}] ${TemplateTags.TAG_SENDER_DISPLAY}",
-            bodyTemplate = "${TemplateTags.TAG_MSG}\n\n──────────\n来源：${TemplateTags.TAG_SENDER_DISPLAY}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n信息：${TemplateTags.TAG_SOURCE_META}"
+            bodyTemplate = "${TemplateTags.TAG_MSG}\n\n──────────\n来源：${TemplateTags.TAG_SENDER_DISPLAY}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n信息：${TemplateTags.TAG_SOURCE_META}",
+            bodyTemplateEn = "${TemplateTags.TAG_MSG}\n\n──────────\nSource: ${TemplateTags.TAG_SENDER_DISPLAY}\nTime: ${TemplateTags.TAG_RECEIVE_TIME}\nInfo: ${TemplateTags.TAG_SOURCE_META}"
         ),
         TemplatePreset(
             id = PRESET_OPS_DETAIL,
@@ -149,7 +154,8 @@ object TemplatePresets {
             subtitleZh = "附带设备名、来源标识、规则、电量与网络状态，适合多备用机监控",
             subtitleEn = "Includes device mark, raw source, rule, battery & network for multi-device ops",
             titleTemplate = "[${TemplateTags.TAG_DEVICE_NAME}] ${TemplateTags.TAG_TYPE_LABEL} · ${TemplateTags.TAG_SENDER_DISPLAY}",
-            bodyTemplate = "${TemplateTags.TAG_MSG}\n\n来源：${TemplateTags.TAG_SENDER_DISPLAY} · ${TemplateTags.TAG_FROM}\n信息：${TemplateTags.TAG_SOURCE_META} · ${TemplateTags.TAG_RULE_TITLE}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n状态：${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
+            bodyTemplate = "${TemplateTags.TAG_MSG}\n\n来源：${TemplateTags.TAG_SENDER_DISPLAY} · ${TemplateTags.TAG_FROM}\n信息：${TemplateTags.TAG_SOURCE_META} · ${TemplateTags.TAG_RULE_TITLE}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n状态：${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}",
+            bodyTemplateEn = "${TemplateTags.TAG_MSG}\n\nSource: ${TemplateTags.TAG_SENDER_DISPLAY} · ${TemplateTags.TAG_FROM}\nInfo: ${TemplateTags.TAG_SOURCE_META} · ${TemplateTags.TAG_RULE_TITLE}\nTime: ${TemplateTags.TAG_RECEIVE_TIME}\nStatus: ${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
         ),
         TemplatePreset(
             id = PRESET_CUSTOM,
@@ -259,7 +265,10 @@ object TemplatePresets {
         val match = PRESETS.firstOrNull { preset ->
             preset.id != PRESET_CUSTOM &&
                 normalizeLineEndings(preset.titleTemplate) == normTitle &&
-                normalizeLineEndings(preset.bodyTemplate) == normBody
+                (
+                    normalizeLineEndings(preset.bodyTemplate) == normBody ||
+                        (preset.bodyTemplateEn.isNotEmpty() && normalizeLineEndings(preset.bodyTemplateEn) == normBody)
+                    )
         }
         return match?.id ?: PRESET_CUSTOM
     }
@@ -268,7 +277,7 @@ object TemplatePresets {
      * Applies a preset to [SettingUtils] without destroying custom templates when selecting
      * [PRESET_CUSTOM].
      */
-    fun applyPreset(presetId: String): TemplatePreset? {
+    fun applyPreset(presetId: String, locale: Locale = Locale.getDefault()): TemplatePreset? {
         val preset = findById(presetId) ?: return null
         if (preset.id == PRESET_CUSTOM) {
             SettingUtils.templatePresetId = PRESET_CUSTOM
@@ -277,7 +286,7 @@ object TemplatePresets {
         SettingUtils.enableSmsTemplate = true
         SettingUtils.templatePresetId = preset.id
         SettingUtils.titleTemplate = preset.titleTemplate
-        SettingUtils.smsTemplate = preset.bodyTemplate
+        SettingUtils.smsTemplate = preset.bodyTemplateForLocale(locale)
         return preset
     }
 
@@ -285,32 +294,67 @@ object TemplatePresets {
      * Explicit per-rule body templates for [cn.ppps.forwarder.fragment.RulesEditFragment] where
      * `ruleType` (`sms` / `call` / `app`) is known statically.
      */
-    fun getRuleBodyTemplate(presetId: String, ruleType: String): String {
+    fun getRuleBodyTemplate(
+        presetId: String,
+        ruleType: String,
+        locale: Locale = Locale.getDefault()
+    ): String {
         val normalizedType = ruleType.lowercase(Locale.ROOT)
+        val isZh = locale.language.startsWith("zh")
         return when (presetId) {
             PRESET_MINIMAL_BARK -> when (normalizedType) {
                 "sms", "call" -> "${TemplateTags.TAG_MSG}\n${TemplateTags.TAG_CARD_SLOT} · ${TemplateTags.TAG_SHORT_TIME}"
                 "app" -> "${TemplateTags.TAG_MSG}\n${TemplateTags.TAG_APP_NAME} · ${TemplateTags.TAG_SHORT_TIME}"
-                else -> findById(PRESET_MINIMAL_BARK)!!.bodyTemplate
+                else -> findById(PRESET_MINIMAL_BARK)!!.bodyTemplateForLocale(locale)
             }
 
             PRESET_OTP_FIRST -> "${TemplateTags.TAG_MSG}\n${TemplateTags.TAG_SHORT_TIME} · ${TemplateTags.TAG_DEVICE_NAME}"
 
             PRESET_STRUCTURED_CARD -> when (normalizedType) {
-                "sms" -> "${TemplateTags.TAG_MSG}\n\n──────────\n来源：${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME})\n卡槽：${TemplateTags.TAG_CARD_SLOT}\n时间：${TemplateTags.TAG_RECEIVE_TIME}"
-                "call" -> "${TemplateTags.TAG_MSG}\n\n──────────\n来电：${TemplateTags.TAG_FROM} (${TemplateTags.TAG_PHONE_AREA})\n类型：${TemplateTags.TAG_CALL_TYPE} · ${TemplateTags.TAG_CARD_SLOT}\n时间：${TemplateTags.TAG_RECEIVE_TIME}"
-                "app" -> "${TemplateTags.TAG_MSG}\n\n──────────\n应用：${TemplateTags.TAG_APP_NAME} · ${TemplateTags.TAG_TITLE}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n设备：${TemplateTags.TAG_DEVICE_NAME}"
-                else -> findById(PRESET_STRUCTURED_CARD)!!.bodyTemplate
+                "sms" -> if (isZh) {
+                    "${TemplateTags.TAG_MSG}\n\n──────────\n来源：${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME})\n卡槽：${TemplateTags.TAG_CARD_SLOT}\n时间：${TemplateTags.TAG_RECEIVE_TIME}"
+                } else {
+                    "${TemplateTags.TAG_MSG}\n\n──────────\nSource: ${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME})\nSIM: ${TemplateTags.TAG_CARD_SLOT}\nTime: ${TemplateTags.TAG_RECEIVE_TIME}"
+                }
+
+                "call" -> if (isZh) {
+                    "${TemplateTags.TAG_MSG}\n\n──────────\n来电：${TemplateTags.TAG_FROM} (${TemplateTags.TAG_PHONE_AREA})\n类型：${TemplateTags.TAG_CALL_TYPE} · ${TemplateTags.TAG_CARD_SLOT}\n时间：${TemplateTags.TAG_RECEIVE_TIME}"
+                } else {
+                    "${TemplateTags.TAG_MSG}\n\n──────────\nCaller: ${TemplateTags.TAG_FROM} (${TemplateTags.TAG_PHONE_AREA})\nType: ${TemplateTags.TAG_CALL_TYPE} · ${TemplateTags.TAG_CARD_SLOT}\nTime: ${TemplateTags.TAG_RECEIVE_TIME}"
+                }
+
+                "app" -> if (isZh) {
+                    "${TemplateTags.TAG_MSG}\n\n──────────\n应用：${TemplateTags.TAG_APP_NAME} · ${TemplateTags.TAG_TITLE}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n设备：${TemplateTags.TAG_DEVICE_NAME}"
+                } else {
+                    "${TemplateTags.TAG_MSG}\n\n──────────\nApp: ${TemplateTags.TAG_APP_NAME} · ${TemplateTags.TAG_TITLE}\nTime: ${TemplateTags.TAG_RECEIVE_TIME}\nDevice: ${TemplateTags.TAG_DEVICE_NAME}"
+                }
+
+                else -> findById(PRESET_STRUCTURED_CARD)!!.bodyTemplateForLocale(locale)
             }
 
             PRESET_OPS_DETAIL -> when (normalizedType) {
-                "sms" -> "${TemplateTags.TAG_MSG}\n\n来源：${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME})\n卡槽：${TemplateTags.TAG_CARD_SLOT} · ${TemplateTags.TAG_RULE_TITLE}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n状态：${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
-                "call" -> "${TemplateTags.TAG_MSG}\n\n来电：${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME} · ${TemplateTags.TAG_PHONE_AREA})\n类型：${TemplateTags.TAG_CALL_TYPE} · ${TemplateTags.TAG_CARD_SLOT}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n状态：${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
-                "app" -> "${TemplateTags.TAG_MSG}\n\n应用：${TemplateTags.TAG_APP_NAME} · ${TemplateTags.TAG_TITLE} (${TemplateTags.TAG_PACKAGE_NAME})\n规则：${TemplateTags.TAG_RULE_TITLE}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n状态：${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
-                else -> findById(PRESET_OPS_DETAIL)!!.bodyTemplate
+                "sms" -> if (isZh) {
+                    "${TemplateTags.TAG_MSG}\n\n来源：${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME})\n卡槽：${TemplateTags.TAG_CARD_SLOT} · ${TemplateTags.TAG_RULE_TITLE}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n状态：${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
+                } else {
+                    "${TemplateTags.TAG_MSG}\n\nSource: ${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME})\nSIM: ${TemplateTags.TAG_CARD_SLOT} · ${TemplateTags.TAG_RULE_TITLE}\nTime: ${TemplateTags.TAG_RECEIVE_TIME}\nStatus: ${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
+                }
+
+                "call" -> if (isZh) {
+                    "${TemplateTags.TAG_MSG}\n\n来电：${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME} · ${TemplateTags.TAG_PHONE_AREA})\n类型：${TemplateTags.TAG_CALL_TYPE} · ${TemplateTags.TAG_CARD_SLOT}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n状态：${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
+                } else {
+                    "${TemplateTags.TAG_MSG}\n\nCaller: ${TemplateTags.TAG_FROM} (${TemplateTags.TAG_CONTACT_NAME} · ${TemplateTags.TAG_PHONE_AREA})\nType: ${TemplateTags.TAG_CALL_TYPE} · ${TemplateTags.TAG_CARD_SLOT}\nTime: ${TemplateTags.TAG_RECEIVE_TIME}\nStatus: ${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
+                }
+
+                "app" -> if (isZh) {
+                    "${TemplateTags.TAG_MSG}\n\n应用：${TemplateTags.TAG_APP_NAME} · ${TemplateTags.TAG_TITLE} (${TemplateTags.TAG_PACKAGE_NAME})\n规则：${TemplateTags.TAG_RULE_TITLE}\n时间：${TemplateTags.TAG_RECEIVE_TIME}\n状态：${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
+                } else {
+                    "${TemplateTags.TAG_MSG}\n\nApp: ${TemplateTags.TAG_APP_NAME} · ${TemplateTags.TAG_TITLE} (${TemplateTags.TAG_PACKAGE_NAME})\nRule: ${TemplateTags.TAG_RULE_TITLE}\nTime: ${TemplateTags.TAG_RECEIVE_TIME}\nStatus: ${TemplateTags.TAG_DEVICE_NAME} · ${TemplateTags.TAG_BATTERY_INFO_SIMPLE} · ${TemplateTags.TAG_NET_TYPE}"
+                }
+
+                else -> findById(PRESET_OPS_DETAIL)!!.bodyTemplateForLocale(locale)
             }
 
-            else -> findById(presetId)?.bodyTemplate.orEmpty()
+            else -> findById(presetId)?.bodyTemplateForLocale(locale).orEmpty()
         }
     }
 
@@ -364,8 +408,10 @@ object TemplatePresets {
 
     fun buildSample(
         sampleType: SampleType,
-        deviceNameOverride: String? = null
+        deviceNameOverride: String? = null,
+        locale: Locale = Locale.getDefault()
     ): Pair<MsgInfo, TemplateRenderContext> {
+        val isZh = locale.language.startsWith("zh")
         val sampleDate = Calendar.getInstance().apply {
             set(Calendar.YEAR, 2026)
             set(Calendar.MONTH, Calendar.DECEMBER)
@@ -376,54 +422,82 @@ object TemplatePresets {
             set(Calendar.MILLISECOND, 0)
         }.time
 
-        val deviceName = if (deviceNameOverride != null) deviceNameOverride.trim() else "备用机"
+        val deviceName = if (deviceNameOverride != null) {
+            deviceNameOverride.trim()
+        } else if (isZh) {
+            "备用机"
+        } else {
+            "Backup Phone"
+        }
 
         val renderContext = TemplateRenderContext(
             deviceName = { deviceName },
             appVersion = { "3.5.1" },
             callTypeLabel = { ct ->
-                when (ct) {
-                    1 -> "来电挂机"
-                    2 -> "去电挂机"
-                    3 -> "未接来电"
-                    4 -> "来电提醒"
-                    5 -> "来电接通"
-                    6 -> "去电拨出"
-                    else -> "未知通话"
+                if (isZh) {
+                    when (ct) {
+                        1 -> "来电挂机"
+                        2 -> "去电挂机"
+                        3 -> "未接来电"
+                        4 -> "来电提醒"
+                        5 -> "来电接通"
+                        6 -> "去电拨出"
+                        else -> "未知通话"
+                    }
+                } else {
+                    when (ct) {
+                        1 -> "Incoming Ended"
+                        2 -> "Outgoing Ended"
+                        3 -> "Missed Call"
+                        4 -> "Incoming Call"
+                        5 -> "Call Answered"
+                        6 -> "Outgoing Call"
+                        else -> "Unknown Call"
+                    }
                 }
             },
             contactName = { phone ->
                 when (phone) {
-                    "13800138000" -> "张伟"
-                    else -> "未知号码"
+                    "13800138000" -> if (isZh) "张伟" else "Alex Chen"
+                    else -> if (isZh) "未知号码" else "Unknown number"
                 }
             },
-            unknownContactSentinel = { "未知号码" },
+            unknownContactSentinel = { if (isZh) "未知号码" else "Unknown number" },
             phoneArea = { phone ->
                 when (phone) {
-                    "13800138000" -> "广东深圳"
+                    "13800138000" -> if (isZh) "广东深圳" else "San Francisco, CA"
                     else -> ""
                 }
             },
             appName = { pkg ->
                 when (pkg) {
-                    "com.tencent.mm" -> "微信"
+                    "com.tencent.mm" -> if (isZh) "微信" else "WeChat"
                     else -> ""
                 }
             },
             netType = { "WIFI" },
             batterySnapshot = {
-                BatterySnapshotValues(
-                    pct = "86%",
-                    status = "充电中",
-                    plugged = "USB",
-                    info = "电量：86% | 状态：充电中",
-                    infoSimple = "86% - 充电中"
-                )
+                if (isZh) {
+                    BatterySnapshotValues(
+                        pct = "86%",
+                        status = "充电中",
+                        plugged = "USB",
+                        info = "电量：86% | 状态：充电中",
+                        infoSimple = "86% - 充电中"
+                    )
+                } else {
+                    BatterySnapshotValues(
+                        pct = "86%",
+                        status = "Charging",
+                        plugged = "USB",
+                        info = "Battery: 86% | Status: Charging",
+                        infoSimple = "86% - Charging"
+                    )
+                }
             },
             ipAddresses = { listOf("192.168.1.20") },
-            typeLabel = { t -> defaultTypeLabel(t, Locale.CHINA) },
-            verifyCodePrefixLabel = { "验证码" },
+            typeLabel = { t -> defaultTypeLabel(t, locale) },
+            verifyCodePrefixLabel = { defaultVerifyCodePrefixLabel(locale) },
             nowProvider = { sampleDate }
         )
 
@@ -431,9 +505,13 @@ object TemplatePresets {
             SampleType.SMS_OTP -> MsgInfo(
                 type = "sms",
                 from = "106980001234",
-                content = "【招商银行】您尾号8821储蓄卡验证码为 649208，5分钟内有效，请勿泄露。",
+                content = if (isZh) {
+                    "【招商银行】您尾号8821储蓄卡验证码为 649208，5分钟内有效，请勿泄露。"
+                } else {
+                    "[Chase Bank] Card ending 8821: your verification code is 649208. Valid for 5 minutes."
+                },
                 date = sampleDate,
-                simInfo = "SIM1_移动",
+                simInfo = if (isZh) "SIM1_移动" else "SIM1_Carrier",
                 simSlot = 0,
                 subId = 1,
                 callType = 0
@@ -442,9 +520,13 @@ object TemplatePresets {
             SampleType.MISSED_CALL -> MsgInfo(
                 type = "call",
                 from = "13800138000",
-                content = "联系人：张伟 · 13800138000 (广东深圳)",
+                content = if (isZh) {
+                    "联系人：张伟 · 13800138000 (广东深圳)"
+                } else {
+                    "Contact: Alex Chen · 13800138000 (San Francisco, CA)"
+                },
                 date = sampleDate,
-                simInfo = "SIM1_移动",
+                simInfo = if (isZh) "SIM1_移动" else "SIM1_Carrier",
                 simSlot = 0,
                 subId = 1,
                 callType = 3
@@ -453,9 +535,13 @@ object TemplatePresets {
             SampleType.APP_WECHAT -> MsgInfo(
                 type = "app",
                 from = "com.tencent.mm",
-                content = "晚上7点老地方见，别忘了带充电器",
+                content = if (isZh) {
+                    "晚上7点老地方见，别忘了带充电器"
+                } else {
+                    "See you at 7pm, don't forget your charger"
+                },
                 date = sampleDate,
-                simInfo = "李明",
+                simInfo = if (isZh) "李明" else "Liam",
                 simSlot = -1,
                 subId = 0,
                 callType = 0,
@@ -475,9 +561,10 @@ object TemplatePresets {
         bodyTemplate: String,
         sampleType: SampleType,
         deviceNameOverride: String? = null,
-        ruleTitle: String = ""
+        ruleTitle: String = "",
+        locale: Locale = Locale.getDefault()
     ): TemplatePreviewResult {
-        val (msgInfo, baseCtx) = buildSample(sampleType, deviceNameOverride)
+        val (msgInfo, baseCtx) = buildSample(sampleType, deviceNameOverride, locale)
         val trimmedTitle = titleTemplate.trim()
         val trimmedBody = bodyTemplate.trim()
         val previewCtx = baseCtx.copy(
@@ -509,12 +596,14 @@ object TemplatePresets {
     fun renderPreview(
         preset: TemplatePreset,
         sampleType: SampleType,
-        deviceNameOverride: String? = null
+        deviceNameOverride: String? = null,
+        locale: Locale = Locale.getDefault()
     ): TemplatePreviewResult = renderPreview(
         titleTemplate = preset.titleTemplate,
-        bodyTemplate = preset.bodyTemplate,
+        bodyTemplate = preset.bodyTemplateForLocale(locale),
         sampleType = sampleType,
-        deviceNameOverride = deviceNameOverride
+        deviceNameOverride = deviceNameOverride,
+        locale = locale
     )
 
     internal fun defaultTypeLabel(type: String, locale: Locale = Locale.getDefault()): String {

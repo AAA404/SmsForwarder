@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Rebase XUI's root theme onto Material 3 DayNight so ALL M3 widgets AND all XUI widgets coexist crash-free -->
-    <style name="XUIRootTheme" parent="Theme.Material3.DayNight.NoActionBar" />
+    <style name="XUIRootTheme" parent="Theme.Material3.DayNight.NoActionBar" tools:override="true" />
 
     <!-- 拓展主题 theme. -->
     <style name="XUITheme" parent="XUIBaseTheme" tools:ignore="PrivateResource">
@@ -84,6 +84,7 @@
         <item name="xui_actionbar_height">?actionBarSize</item>
         <item name="stv_color_common_text">@color/md_on_surface</item>
         <item name="stv_color_shape">@color/md_surface_card</item>
+        <item name="MaterialSpinnerStyle">@style/Material.SpinnerStyle</item>
 
         <!-- XUI MaterialDialog DayNight Attr Bridge -->
         <item name="md_background_color">@color/md_surface_container_high</item>

@@ -18,6 +18,10 @@ class HistoryUtils<T>(private val name: String, private val default: T) : ReadWr
 
     companion object {
         lateinit var preference: SharedPreferences
+        private const val PRUNE_INTERVAL_MS = 5 * 60 * 1000L
+        private const val MAX_HISTORY_ENTRIES = 2000
+        @Volatile
+        private var lastPruneTimeMs: Long = 0L
 
         fun init(context: Context) {
             preference = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -33,6 +37,51 @@ class HistoryUtils<T>(private val name: String, private val default: T) : ReadWr
 
         //根据key删除存储数据
         fun clearPreference(key: String) = preference.edit().remove(key).commit()
+
+        //定期清理过期的去重记录，防止 SharedPreferences 无限增长
+        fun pruneExpiredIfNeeded(nowMillis: Long, ttlMillis: Long, maxEntries: Int = MAX_HISTORY_ENTRIES) {
+            if (!::preference.isInitialized) return
+            if (nowMillis - lastPruneTimeMs < PRUNE_INTERVAL_MS && preference.all.size <= maxEntries) return
+            lastPruneTimeMs = nowMillis
+            val keysToRemove = findKeysToPrune(preference.all, nowMillis, ttlMillis, maxEntries)
+            if (keysToRemove.isNotEmpty()) {
+                val editor = preference.edit()
+                for (key in keysToRemove) {
+                    editor.remove(key)
+                }
+                editor.apply()
+            }
+        }
+
+        internal fun findKeysToPrune(
+            entries: Map<String, *>,
+            nowMillis: Long,
+            ttlMillis: Long,
+            maxEntries: Int = MAX_HISTORY_ENTRIES
+        ): Set<String> {
+            val effectiveTtl = ttlMillis.coerceAtLeast(0L)
+            val toRemove = LinkedHashSet<String>()
+            val surviving = mutableListOf<Pair<String, Long>>()
+
+            for ((key, value) in entries) {
+                val ts = (value as? Number)?.toLong()
+                if (ts == null || ts <= 0L || nowMillis - ts > effectiveTtl || ts - nowMillis > 60_000L) {
+                    toRemove.add(key)
+                } else {
+                    surviving.add(key to ts)
+                }
+            }
+
+            if (surviving.size > maxEntries) {
+                surviving.sortBy { it.second }
+                val excess = surviving.size - maxEntries
+                for (i in 0 until excess) {
+                    toRemove.add(surviving[i].first)
+                }
+            }
+
+            return toRemove
+        }
     }
 
     override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {

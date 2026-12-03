@@ -21,14 +21,34 @@ class SmsReceiver : BroadcastReceiver() {
     private var from = ""
     private var msg = ""
 
+    companion object {
+        private const val ACTION_OPPO_SPEECH_ASSIST_SMS_RECEIVED =
+            "android.provider.OppoSpeechAssist.SMS_RECEIVED"
+
+        internal fun isSupportedSmsAction(action: String?): Boolean {
+            return action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION
+                || action == Telephony.Sms.Intents.SMS_DELIVER_ACTION
+                || action == Telephony.Sms.Intents.WAP_PUSH_RECEIVED_ACTION
+                || action == Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION
+                || action == ACTION_OPPO_SPEECH_ASSIST_SMS_RECEIVED
+        }
+
+        internal fun resolveCustomSimSlot(subscription: Int, subidSim1: Int, subidSim2: Int): Int {
+            return when {
+                subscription > 0 && subidSim1 > 0 && subscription == subidSim1 -> 0
+                subscription > 0 && subidSim2 > 0 && subscription == subidSim2 -> 1
+                else -> -1
+            }
+        }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         try {
-            //过滤广播
-            if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION
-                && intent.action != Telephony.Sms.Intents.SMS_DELIVER_ACTION
-                && intent.action != Telephony.Sms.Intents.WAP_PUSH_RECEIVED_ACTION
-                && intent.action != Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION
-            ) return
+            //过滤广播（含 ColorOS/OPlus OppoSpeechAssist.SMS_RECEIVED）
+            if (!isSupportedSmsAction(intent.action)) return
+
+            from = ""
+            msg = ""
 
             if (intent.action == Telephony.Sms.Intents.WAP_PUSH_RECEIVED_ACTION || intent.action == Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION) {
                 val contentType = intent.type
@@ -44,35 +64,42 @@ class SmsReceiver : BroadcastReceiver() {
                 }
 
                 from = intent.getStringExtra("address") ?: ""
-                Log.d(TAG, "from = $from, msg = $msg")
+                Log.d(TAG, "WAP/MMS received: from=$from, length=${msg.length}")
             } else {
-                for (smsMessage in Telephony.Sms.Intents.getMessagesFromIntent(intent)) {
-                    from = smsMessage.displayOriginatingAddress
-                    msg += smsMessage.messageBody
+                val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: emptyArray()
+                val msgBuilder = StringBuilder()
+                for (smsMessage in messages) {
+                    if (smsMessage == null) continue
+                    val address = smsMessage.displayOriginatingAddress
+                    if (!address.isNullOrEmpty()) {
+                        from = address
+                    }
+                    msgBuilder.append(smsMessage.messageBody ?: "")
                 }
+                msg = msgBuilder.toString()
             }
-            Log.d(TAG, "from = $from, msg = $msg")
+            Log.d(TAG, "SMS received: from=$from, length=${msg.length}")
 
             //总开关
             if (!SettingUtils.enableSms) return
 
             //TODO：准确获取卡槽信息，目前测试结果只有 subscription 相对靠谱
-            val slot = intent.extras?.getInt("slot") ?: -1
-            val simId = intent.extras?.getInt("simId") ?: slot
-            val subscription = intent.extras?.getInt("subscription") ?: simId
+            val slot = intent.extras?.getInt("slot", -1) ?: -1
+            val simId = intent.extras?.getInt("simId", slot) ?: slot
+            val subscription = intent.extras?.getInt("subscription", simId) ?: simId
             Log.d(TAG, "slot = $slot, simId = $simId, subscription = $subscription")
 
             //卡槽id：-1=获取失败、0=卡槽1、1=卡槽2
             var simSlot = -1
             //以自定义卡槽信息优先
             if (SettingUtils.subidSim1 > 0 || SettingUtils.subidSim2 > 0) {
-                simSlot = if (subscription == SettingUtils.subidSim1) 0 else 1
+                simSlot = resolveCustomSimSlot(subscription, SettingUtils.subidSim1, SettingUtils.subidSim2)
             } else {
                 //获取卡槽信息
                 if (App.SimInfoList.isEmpty()) {
                     App.SimInfoList = PhoneUtils.getSimMultiInfo()
                 }
-                Log.d(TAG, "SimInfoList = " + App.SimInfoList.toString())
+                Log.d(TAG, "SimInfoList size = ${App.SimInfoList.size}")
 
                 if (App.SimInfoList.isNotEmpty()) {
                     for (simInfo in App.SimInfoList.values) {
@@ -92,7 +119,7 @@ class SmsReceiver : BroadcastReceiver() {
             }
 
             val msgInfo = MsgInfo("sms", from, msg, Date(), simInfo, simSlot, subscription)
-            Log.d(TAG, "msgInfo = $msgInfo")
+            Log.d(TAG, "Dispatching SMS: from=$from, simSlot=$simSlot, subId=$subscription, length=${msg.length}")
 
             val pendingResult = BroadcastPendingResultGuard.from(this)
             SendDispatcher.dispatchMessage(context.applicationContext, msgInfo, pendingResult = pendingResult)

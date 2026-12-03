@@ -255,16 +255,18 @@ class DefaultForwardingEnvironment(context: Context) : ForwardingEnvironment {
         synchronized(dedupLock) {
             val key = CipherUtils.md5(msgInfo.type + msgInfo.from + msgInfo.content)
             val timestamp = System.currentTimeMillis()
-            var timestampPrev: Long by HistoryUtils(key, timestamp)
+            var timestampPrev: Long by HistoryUtils(key, 0L)
             Log.d(
                 TAG,
-                "duplicateMessagesLimits=$limitMillis, timestamp=$timestamp, timestampPrev=$timestampPrev, msgInfo=$msgInfo"
+                "duplicateMessagesLimits=$limitMillis, timestamp=$timestamp, timestampPrev=$timestampPrev, type=${msgInfo.type}, from=${msgInfo.from}"
             )
-            if (timestampPrev != timestamp && timestamp - timestampPrev <= limitMillis) {
+            if (isDuplicateTimestamp(timestampPrev, timestamp, limitMillis)) {
                 timestampPrev = timestamp
+                HistoryUtils.pruneExpiredIfNeeded(timestamp, limitMillis)
                 return true
             }
             timestampPrev = timestamp
+            HistoryUtils.pruneExpiredIfNeeded(timestamp, limitMillis)
             return false
         }
     }
@@ -300,8 +302,9 @@ class DefaultForwardingEnvironment(context: Context) : ForwardingEnvironment {
     }
 
     override fun enqueueSendWorkerFallback(msgInfo: MsgInfo, delayMillis: Long, expedited: Boolean) {
+        val safeMsgJson = buildSafeMsgInfoJson(gson, msgInfo, MAX_WORK_DATA_PAYLOAD_BYTES)
         val builder = OneTimeWorkRequestBuilder<SendWorker>()
-            .setInputData(workDataOf(Worker.SEND_MSG_INFO to gson.toJson(msgInfo)))
+            .setInputData(workDataOf(Worker.SEND_MSG_INFO to safeMsgJson))
         if (delayMillis > 0L) {
             builder.setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
         } else if (expedited) {
@@ -318,12 +321,19 @@ class DefaultForwardingEnvironment(context: Context) : ForwardingEnvironment {
         delayMillis: Long,
         expedited: Boolean
     ) {
+        val (safeMsgJson, safeRuleJson, effectiveSenderIndex) = buildSafeSendLogicPayload(
+            gson = gson,
+            msgInfo = msgInfo,
+            rule = rule,
+            senderIndex = senderIndex,
+            maxCombinedBytes = MAX_WORK_DATA_PAYLOAD_BYTES
+        )
         val builder = OneTimeWorkRequestBuilder<SendLogicWorker>()
             .setInputData(
                 workDataOf(
-                    Worker.SEND_MSG_INFO to gson.toJson(msgInfo),
-                    Worker.RULE to gson.toJson(rule),
-                    Worker.SENDER_INDEX to senderIndex,
+                    Worker.SEND_MSG_INFO to safeMsgJson,
+                    Worker.RULE to safeRuleJson,
+                    Worker.SENDER_INDEX to effectiveSenderIndex,
                     Worker.MSG_ID to msgId
                 )
             )
@@ -340,8 +350,9 @@ class DefaultForwardingEnvironment(context: Context) : ForwardingEnvironment {
         delayMillis: Long,
         expedited: Boolean
     ) {
+        val safeRespJson = buildSafeSendResponseJson(gson, sendResponse, MAX_WORK_DATA_PAYLOAD_BYTES)
         val builder = OneTimeWorkRequestBuilder<UpdateLogsWorker>()
-            .setInputData(workDataOf(Worker.UPDATE_LOGS to gson.toJson(sendResponse)))
+            .setInputData(workDataOf(Worker.UPDATE_LOGS to safeRespJson))
         if (delayMillis > 0L) {
             builder.setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
         } else if (expedited) {
@@ -352,6 +363,91 @@ class DefaultForwardingEnvironment(context: Context) : ForwardingEnvironment {
 
     companion object {
         private const val TAG = "DefaultForwardingEnv"
+        // AndroidX WorkManager Data.MAX_DATA_BYTES = 10240; leave comfortable headroom for key names & serialization overhead.
+        internal const val MAX_WORK_DATA_PAYLOAD_BYTES = 8_000
+        private const val TRUNCATION_SUFFIX = "...[truncated]"
+
+        internal fun isDuplicateTimestamp(timestampPrev: Long, nowMillis: Long, limitMillis: Long): Boolean {
+            if (timestampPrev <= 0L || limitMillis <= 0L) return false
+            val delta = nowMillis - timestampPrev
+            return delta in 0L..limitMillis
+        }
+
+        internal fun buildSafeMsgInfoJson(
+            gson: Gson,
+            msgInfo: MsgInfo,
+            maxBytes: Int = MAX_WORK_DATA_PAYLOAD_BYTES
+        ): String {
+            val raw = gson.toJson(msgInfo)
+            if (raw.toByteArray(Charsets.UTF_8).size <= maxBytes) return raw
+
+            val emptyContentJson = gson.toJson(msgInfo.copy(content = ""))
+            val overheadBytes = emptyContentJson.toByteArray(Charsets.UTF_8).size + 64
+            val availableForContent = (maxBytes - overheadBytes).coerceAtLeast(0)
+            val truncatedContent = truncateUtf8String(msgInfo.content, availableForContent)
+            return gson.toJson(msgInfo.copy(content = truncatedContent))
+        }
+
+        internal fun buildSafeSendLogicPayload(
+            gson: Gson,
+            msgInfo: MsgInfo,
+            rule: Rule,
+            senderIndex: Int,
+            maxCombinedBytes: Int = MAX_WORK_DATA_PAYLOAD_BYTES
+        ): Triple<String, String, Int> {
+            var ruleJson = gson.toJson(rule)
+            var effectiveIndex = senderIndex
+            var ruleBytes = ruleJson.toByteArray(Charsets.UTF_8).size
+
+            // If full senderList makes Rule JSON oversized, keep only the remaining suffix starting at senderIndex
+            // (and if still oversized, keep only the target sender) so WorkManager Data never throws IllegalStateException.
+            if (ruleBytes > maxCombinedBytes / 2 && senderIndex in rule.senderList.indices) {
+                val tailSenders = rule.senderList.subList(senderIndex, rule.senderList.size)
+                val trimmedRule = rule.copy(senderList = tailSenders)
+                val trimmedJson = gson.toJson(trimmedRule)
+                if (trimmedJson.toByteArray(Charsets.UTF_8).size < ruleBytes) {
+                    ruleJson = trimmedJson
+                    effectiveIndex = 0
+                    ruleBytes = ruleJson.toByteArray(Charsets.UTF_8).size
+                }
+                if (ruleBytes > maxCombinedBytes - 1024) {
+                    val singleRule = rule.copy(senderList = listOf(rule.senderList[senderIndex]))
+                    ruleJson = gson.toJson(singleRule)
+                    effectiveIndex = 0
+                    ruleBytes = ruleJson.toByteArray(Charsets.UTF_8).size
+                }
+            }
+
+            val remainingForMsg = (maxCombinedBytes - ruleBytes).coerceAtLeast(512)
+            val msgJson = buildSafeMsgInfoJson(gson, msgInfo, remainingForMsg)
+            return Triple(msgJson, ruleJson, effectiveIndex)
+        }
+
+        internal fun buildSafeSendResponseJson(
+            gson: Gson,
+            sendResponse: SendResponse,
+            maxBytes: Int = MAX_WORK_DATA_PAYLOAD_BYTES
+        ): String {
+            val raw = gson.toJson(sendResponse)
+            if (raw.toByteArray(Charsets.UTF_8).size <= maxBytes) return raw
+            val available = (maxBytes - 256).coerceAtLeast(64)
+            return gson.toJson(sendResponse.copy(response = truncateUtf8String(sendResponse.response, available)))
+        }
+
+        private fun truncateUtf8String(text: String, maxBytes: Int): String {
+            if (maxBytes <= 0) return ""
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (bytes.size <= maxBytes) return text
+            val suffixBytes = TRUNCATION_SUFFIX.toByteArray(Charsets.UTF_8)
+            if (maxBytes <= suffixBytes.size) return TRUNCATION_SUFFIX.take(maxBytes)
+            val limit = maxBytes - suffixBytes.size
+            // Step back across UTF-8 continuation bytes (10xxxxxx) to never split a multibyte char
+            var cut = limit
+            while (cut > 0 && (bytes[cut].toInt() and 0xC0) == 0x80) {
+                cut--
+            }
+            return String(bytes, 0, cut, Charsets.UTF_8) + TRUNCATION_SUFFIX
+        }
     }
 }
 
@@ -411,7 +507,11 @@ class SendDispatcherEngine(
     ): Job? {
         if (delayMillis > 0L) {
             try {
-                env.enqueueSendWorkerFallback(msgInfo, delayMillis = delayMillis, expedited = false)
+                runCatching {
+                    env.enqueueSendWorkerFallback(msgInfo, delayMillis = delayMillis, expedited = false)
+                }.onFailure { err ->
+                    Log.e(TAG, "Delayed SendWorker enqueue failed: ${err.message}")
+                }
             } finally {
                 pendingResult?.finishOnce()
             }
@@ -582,14 +682,18 @@ class SendDispatcherEngine(
         delayMillis: Long = 0L
     ): Job? {
         if (delayMillis > 0L) {
-            env.enqueueSendLogicWorkerFallback(
-                msgInfo = msgInfo,
-                rule = rule,
-                senderIndex = senderIndex,
-                msgId = msgId,
-                delayMillis = delayMillis,
-                expedited = false
-            )
+            runCatching {
+                env.enqueueSendLogicWorkerFallback(
+                    msgInfo = msgInfo,
+                    rule = rule,
+                    senderIndex = senderIndex,
+                    msgId = msgId,
+                    delayMillis = delayMillis,
+                    expedited = false
+                )
+            }.onFailure { err ->
+                Log.e(TAG, "Delayed SendLogicWorker enqueue failed: ${err.message}")
+            }
             return null
         }
 

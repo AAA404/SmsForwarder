@@ -34,8 +34,10 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.math.min
 
 @Suppress("DEPRECATION")
@@ -43,6 +45,13 @@ class PhoneUtils private constructor() {
 
     companion object {
         const val TAG = "PhoneUtils"
+
+        private val phoneAreaHttpClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .build()
+        }
 
         /** 获取 sim 卡槽数量，注意不是 sim 卡的数量。*/
         fun getSimSlotCount() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
@@ -308,85 +317,84 @@ class PhoneUtils private constructor() {
                 Log.d(TAG, "selectionArgs = $selectionArgs")
 
                 //为了兼容性这里全部取出后手动分页
-                val cursor = Core.app.contentResolver.query(
+                val queryCursor = Core.app.contentResolver.query(
                     CallLog.Calls.CONTENT_URI, null, selection, selectionArgs.toTypedArray(), CallLog.Calls.DEFAULT_SORT_ORDER // + " limit $limit offset $offset"
                 ) ?: return callInfoList
-                Log.i(TAG, "cursor count:" + cursor.count)
+                queryCursor.use { cursor ->
+                    Log.i(TAG, "cursor count:" + cursor.count)
 
-                // 避免超过总数后循环取出
-                if (cursor.count == 0 || offset >= cursor.count) {
-                    cursor.close()
-                    return callInfoList
-                }
-
-                if (cursor.moveToFirst()) {
-                    Log.d(TAG, "Call ColumnNames=${cursor.columnNames.contentToString()}")
-                    val indexName = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
-                    val indexNumber = cursor.getColumnIndex(CallLog.Calls.NUMBER)
-                    val indexDate = cursor.getColumnIndex(CallLog.Calls.DATE)
-                    val indexDuration = cursor.getColumnIndex(CallLog.Calls.DURATION)
-                    val indexType = cursor.getColumnIndex(CallLog.Calls.TYPE)
-                    val indexViaNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && cursor.getColumnIndex("via_number") != -1) cursor.getColumnIndex("via_number") else -1
-                    var indexSimId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) cursor.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID) else -1
-                    var indexSubId = indexSimId
-                    //遍历列名带有`forward`的字段
-                    val forwardColumns = cursor.columnNames.filter { it.contains("forward", ignoreCase = true) }
-
-                    /**
-                     * TODO:卡槽识别，这里需要适配机型
-                     * MIUI系统：simid 字段实际为 subscription_id
-                     * EMUI系统：subscription_id 实际为 sim_id
-                     */
-                    var isSimId = false
-                    val manufacturer = Build.MANUFACTURER.lowercase(Locale.getDefault())
-                    Log.i(TAG, "manufacturer = $manufacturer")
-                    if (manufacturer.contains(Regex(pattern = "xiaomi|redmi"))) {
-                        if (cursor.getColumnIndex("simid") != -1) indexSimId = cursor.getColumnIndex("simid")
-                        indexSubId = indexSimId
-                    } else if (manufacturer.contains(Regex(pattern = "huawei|honor"))) {
-                        indexSubId = -1 //TODO:暂时不支持华为
-                        isSimId = true
+                    // 避免超过总数后循环取出
+                    if (cursor.count == 0 || offset >= cursor.count) {
+                        return callInfoList
                     }
 
-                    var curOffset = 0
-                    do {
-                        if (curOffset >= offset) {
-                            // 遍历 forwardColumns 字段，找到合适的 isForwarded 字段
-                            var isForwarded = false;
-                            for (forwardColumn in forwardColumns) {
-                                val forwardIndex = cursor.getColumnIndex(forwardColumn)
-                                if (forwardIndex != -1) {
-                                    val forwardedValue = cursor.getInt(forwardIndex)
-                                    Log.d(TAG, "forwardColumn = $forwardColumn, forwardedValue = $forwardedValue")
-                                    if (forwardedValue == 1) {
-                                        isForwarded = true
-                                        break
+                    if (cursor.moveToFirst()) {
+                        Log.d(TAG, "Call ColumnNames=${cursor.columnNames.contentToString()}")
+                        val indexName = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
+                        val indexNumber = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+                        val indexDate = cursor.getColumnIndex(CallLog.Calls.DATE)
+                        val indexDuration = cursor.getColumnIndex(CallLog.Calls.DURATION)
+                        val indexType = cursor.getColumnIndex(CallLog.Calls.TYPE)
+                        val indexViaNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && cursor.getColumnIndex("via_number") != -1) cursor.getColumnIndex("via_number") else -1
+                        var indexSimId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) cursor.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID) else -1
+                        var indexSubId = indexSimId
+                        //遍历列名带有`forward`的字段
+                        val forwardColumns = cursor.columnNames.filter { it.contains("forward", ignoreCase = true) }
+
+                        /**
+                         * TODO:卡槽识别，这里需要适配机型
+                         * MIUI系统：simid 字段实际为 subscription_id
+                         * EMUI系统：subscription_id 实际为 sim_id
+                         */
+                        var isSimId = false
+                        val manufacturer = Build.MANUFACTURER.lowercase(Locale.getDefault())
+                        Log.i(TAG, "manufacturer = $manufacturer")
+                        if (manufacturer.contains(Regex(pattern = "xiaomi|redmi"))) {
+                            if (cursor.getColumnIndex("simid") != -1) indexSimId = cursor.getColumnIndex("simid")
+                            indexSubId = indexSimId
+                        } else if (manufacturer.contains(Regex(pattern = "huawei|honor"))) {
+                            indexSubId = -1 //TODO:暂时不支持华为
+                            isSimId = true
+                        }
+
+                        var curOffset = 0
+                        do {
+                            if (curOffset >= offset) {
+                                // 遍历 forwardColumns 字段，找到合适的 isForwarded 字段
+                                var isForwarded = false
+                                for (forwardColumn in forwardColumns) {
+                                    val forwardIndex = cursor.getColumnIndex(forwardColumn)
+                                    if (forwardIndex != -1) {
+                                        val forwardedValue = cursor.getInt(forwardIndex)
+                                        Log.d(TAG, "forwardColumn = $forwardColumn, forwardedValue = $forwardedValue")
+                                        if (forwardedValue == 1) {
+                                            isForwarded = true
+                                            break
+                                        }
                                     }
                                 }
-                            }
 
-                            val callInfo = CallInfo(
-                                cursor.getString(indexName) ?: "",  //姓名
-                                cursor.getString(indexNumber) ?: "",  //号码
-                                cursor.getLong(indexDate),  //获取通话日期
-                                cursor.getInt(indexDuration),  //获取通话时长，值为多少秒
-                                cursor.getInt(indexType),  //获取通话类型：1.呼入 2.呼出 3.未接
-                                if (indexViaNumber != -1) cursor.getString(indexViaNumber) else "",  //来源号码
-                                if (indexSimId != -1) getSimId(cursor.getInt(indexSimId), isSimId) else -1,  //卡槽ID： 0=Sim1, 1=Sim2, -1=获取失败
-                                if (indexSubId != -1) cursor.getInt(indexSubId) else 0,  //卡槽主键
-                                isForwarded //是否来电转移
-                            )
-                            Log.d(TAG, callInfo.toString())
-                            callInfoList.add(callInfo)
-                            if (limit == 1) {
-                                cursor.close()
-                                return callInfoList
+                                val callInfo = CallInfo(
+                                    cursor.getString(indexName) ?: "",  //姓名
+                                    cursor.getString(indexNumber) ?: "",  //号码
+                                    cursor.getLong(indexDate),  //获取通话日期
+                                    cursor.getInt(indexDuration),  //获取通话时长，值为多少秒
+                                    cursor.getInt(indexType),  //获取通话类型：1.呼入 2.呼出 3.未接
+                                    if (indexViaNumber != -1) (cursor.getString(indexViaNumber) ?: "") else "",  //来源号码
+                                    if (indexSimId != -1) getSimId(cursor.getInt(indexSimId), isSimId) else -1,  //卡槽ID： 0=Sim1, 1=Sim2, -1=获取失败
+                                    if (indexSubId != -1) cursor.getInt(indexSubId) else 0,  //卡槽主键
+                                    isForwarded //是否来电转移
+                                )
+                                Log.d(TAG, callInfo.toString())
+                                callInfoList.add(callInfo)
+                                if (limit == 1) {
+                                    return callInfoList
+                                }
                             }
-                        }
-                        curOffset++
-                        if (curOffset >= offset + limit) break
-                    } while (cursor.moveToNext())
-                    if (!cursor.isClosed) cursor.close()
+                            curOffset++
+                            if (curOffset >= offset + limit) break
+                        } while (cursor.moveToNext())
+                    }
                 }
             } catch (e: java.lang.Exception) {
                 Log.e(TAG, "getCallInfoList:", e)
@@ -427,33 +435,32 @@ class PhoneUtils private constructor() {
                 Log.d(TAG, "selection = $selection")
                 Log.d(TAG, "selectionArgs = $selectionArgs")
 
-                val cursor = Core.app.contentResolver.query(
+                val queryCursor = Core.app.contentResolver.query(
                     ContactsContract.CommonDataKinds.Phone.CONTENT_URI, null, selection, selectionArgs.toTypedArray(), ContactsContract.CommonDataKinds.Phone.SORT_KEY_PRIMARY
                 ) ?: return contactInfoList
-                Log.i(TAG, "cursor count:" + cursor.count)
+                queryCursor.use { cursor ->
+                    Log.i(TAG, "cursor count:" + cursor.count)
 
-                // 避免超过总数后循环取出
-                if (cursor.count == 0 || offset >= cursor.count) {
-                    cursor.close()
-                    return contactInfoList
-                }
+                    // 避免超过总数后循环取出
+                    if (cursor.count == 0 || offset >= cursor.count) {
+                        return contactInfoList
+                    }
 
-                if (cursor.moveToFirst()) {
-                    val displayNameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                    val mobileNoIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    do {
-                        val contactInfo = ContactInfo(
-                            cursor.getString(displayNameIndex),  //姓名
-                            cursor.getString(mobileNoIndex),  //号码
-                        )
-                        Log.d(TAG, contactInfo.toString())
-                        contactInfoList.add(contactInfo)
-                        if (limit == 1) {
-                            cursor.close()
-                            return contactInfoList
-                        }
-                    } while (cursor.moveToNext())
-                    if (!cursor.isClosed) cursor.close()
+                    if (cursor.moveToFirst()) {
+                        val displayNameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                        val mobileNoIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        do {
+                            val contactInfo = ContactInfo(
+                                cursor.getString(displayNameIndex) ?: "",  //姓名
+                                cursor.getString(mobileNoIndex) ?: "",  //号码
+                            )
+                            Log.d(TAG, contactInfo.toString())
+                            contactInfoList.add(contactInfo)
+                            if (limit == 1) {
+                                return contactInfoList
+                            }
+                        } while (cursor.moveToNext())
+                    }
                 }
             } catch (e: java.lang.Exception) {
                 Log.e(TAG, "getContactInfoList:", e)
@@ -464,8 +471,8 @@ class PhoneUtils private constructor() {
 
         // 获取号码归属地
         fun getPhoneArea(phoneNumber: String): String {
-            val client = OkHttpClient()
-            val url = "https://cx.shouji.360.cn/phonearea.php?number=$phoneNumber"
+            val encodedNumber = runCatching { URLEncoder.encode(phoneNumber, "UTF-8") }.getOrDefault(phoneNumber)
+            val url = "https://cx.shouji.360.cn/phonearea.php?number=$encodedNumber"
             val request = Request.Builder().url(url).build()
 
             var result = getString(R.string.unknown_area) // 默认值
@@ -474,17 +481,18 @@ class PhoneUtils private constructor() {
             runBlocking {
                 val job = CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        val response = client.newCall(request).execute()
-                        if (response.isSuccessful) {
-                            val responseData = response.body()?.string()
-                            Log.i(TAG, "getPhoneArea: $responseData")
-                            if (responseData != null) {
-                                val jsonObject = JSONObject(responseData)
-                                val data = jsonObject.getJSONObject("data")
-                                val province = data.getString("province")
-                                val city = data.getString("city")
-                                val sp = data.getString("sp")
-                                result = "$province $city $sp"
+                        phoneAreaHttpClient.newCall(request).execute().use { response ->
+                            if (response.isSuccessful) {
+                                val responseData = response.body()?.string()
+                                Log.i(TAG, "getPhoneArea: $responseData")
+                                if (responseData != null) {
+                                    val jsonObject = JSONObject(responseData)
+                                    val data = jsonObject.getJSONObject("data")
+                                    val province = data.getString("province")
+                                    val city = data.getString("city")
+                                    val sp = data.getString("sp")
+                                    result = "$province $city $sp"
+                                }
                             }
                         }
                     } catch (e: Exception) {
@@ -497,17 +505,34 @@ class PhoneUtils private constructor() {
             return result
         }
 
+        internal fun normalizePhoneForContactLookup(phoneNumber: String): String {
+            val trimmed = phoneNumber.trim()
+            if (trimmed.isEmpty()) return ""
+            val digitsOnly = trimmed.replace("[^0-9]".toRegex(), "")
+            if (!trimmed.startsWith("+") || digitsOnly.length <= 7) {
+                return digitsOnly
+            }
+            val knownCountryCodes = listOf(
+                "852", "853", "886",
+                "86", "44", "81", "82", "65", "60", "61", "49", "33", "39", "34", "91",
+                "1", "7"
+            )
+            for (code in knownCountryCodes) {
+                if (digitsOnly.startsWith(code) && digitsOnly.length - code.length >= 7) {
+                    return digitsOnly.substring(code.length)
+                }
+            }
+            return if (digitsOnly.length > 11) digitsOnly.substring(2) else digitsOnly
+        }
+
         //获取联系人姓名
         fun getContactByNumber(phoneNumber: String?): MutableList<ContactInfo> {
             val contactInfoList = mutableListOf<ContactInfo>()
             if (TextUtils.isEmpty(phoneNumber)) return contactInfoList
 
             // 去除国际区号、空格、括号、横线等字符
-            val normalizedInputNumber = if (phoneNumber!!.startsWith("+") && phoneNumber.length > 4) {
-                phoneNumber.substring(4).replace("[^0-9]".toRegex(), "")
-            } else {
-                phoneNumber.replace("[^0-9]".toRegex(), "")
-            }
+            val normalizedInputNumber = normalizePhoneForContactLookup(phoneNumber!!)
+            if (normalizedInputNumber.isEmpty()) return contactInfoList
 
             contactInfoList.addAll(getContactInfoList(99, 0, normalizedInputNumber, null, false))
             if (contactInfoList.isEmpty() || contactInfoList.size == 1) {
@@ -607,7 +632,11 @@ class PhoneUtils private constructor() {
             if (isSimId) return mId
 
             if (SettingUtils.subidSim1 > 0 || SettingUtils.subidSim2 > 0) {
-                return if (mId == SettingUtils.subidSim1) 0 else 1
+                return when {
+                    mId > 0 && SettingUtils.subidSim1 > 0 && mId == SettingUtils.subidSim1 -> 0
+                    mId > 0 && SettingUtils.subidSim2 > 0 && mId == SettingUtils.subidSim2 -> 1
+                    else -> -1
+                }
             } else {
                 //获取卡槽信息
                 if (App.SimInfoList.isEmpty()) {

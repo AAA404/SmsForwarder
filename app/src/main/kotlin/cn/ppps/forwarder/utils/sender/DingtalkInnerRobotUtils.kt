@@ -7,6 +7,7 @@ import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.result.DingtalkInnerRobotResult
 import cn.ppps.forwarder.entity.setting.DingtalkInnerRobotSetting
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.SendDispatcher
 import cn.ppps.forwarder.utils.SendUtils
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.SharedPreference
@@ -15,7 +16,9 @@ import com.google.gson.Gson
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
+import com.xuexiang.xutil.XUtil
 import com.xuexiang.xutil.resource.ResUtils.getString
+import com.xuexiang.xutil.security.CipherUtils
 import okhttp3.Credentials
 import okhttp3.Response
 import okhttp3.Route
@@ -30,6 +33,9 @@ class DingtalkInnerRobotUtils private constructor() {
 
         private val TAG: String = DingtalkInnerRobotUtils::class.java.simpleName
 
+        private fun tokenCacheKey(setting: DingtalkInnerRobotSetting): String =
+            CipherUtils.md5("${setting.agentID}|${setting.appKey}|${setting.appSecret}")
+
         fun sendMsg(
             setting: DingtalkInnerRobotSetting,
             msgInfo: MsgInfo,
@@ -38,8 +44,9 @@ class DingtalkInnerRobotUtils private constructor() {
             logId: Long = 0L,
             msgId: Long = 0L
         ) {
-            var accessToken: String by SharedPreference("accessToken_" + setting.agentID, "")
-            var expiresIn: Long by SharedPreference("expiresIn_" + setting.agentID, 0L)
+            val cacheKey = tokenCacheKey(setting)
+            var accessToken: String by SharedPreference("dingtalk_token_$cacheKey", "")
+            var expiresIn: Long by SharedPreference("dingtalk_expires_$cacheKey", 0L)
             if (!TextUtils.isEmpty(accessToken) && expiresIn > System.currentTimeMillis()) {
                 return sendTextMsg(setting, msgInfo, rule, senderIndex, logId, msgId)
             }
@@ -51,7 +58,6 @@ class DingtalkInnerRobotUtils private constructor() {
             msgMap["appKey"] = setting.appKey
             msgMap["appSecret"] = setting.appSecret
             val requestMsg: String = Gson().toJson(msgMap)
-            Log.i(TAG, "requestMsg:$requestMsg")
 
             val request = XHttp.post(requestUrl)
 
@@ -66,8 +72,6 @@ class DingtalkInnerRobotUtils private constructor() {
 
                 //代理的鉴权账号密码
                 if (setting.proxyAuthenticator && (!TextUtils.isEmpty(setting.proxyUsername) || !TextUtils.isEmpty(setting.proxyPassword))) {
-                    Log.i(TAG, "proxyUsername = ${setting.proxyUsername}, proxyPassword = ${setting.proxyPassword}")
-
                     if (setting.proxyType == Proxy.Type.HTTP) {
                         request.okproxyAuthenticator { _: Route?, response: Response ->
                             //设置代理服务器账号密码
@@ -86,7 +90,6 @@ class DingtalkInnerRobotUtils private constructor() {
 
             request.upJson(requestMsg)
                 .keepJson(true)
-                .ignoreHttpsCert()
                 .retryCount(SettingUtils.requestRetryTimes) //超时重试的次数
                 .retryDelay(SettingUtils.requestDelayTime * 1000) //超时重试的延迟时间
                 .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000) //超时重试叠加延时
@@ -102,13 +105,19 @@ class DingtalkInnerRobotUtils private constructor() {
                     }
 
                     override fun onSuccess(response: String) {
-                        Log.i(TAG, response)
-
-                        val resp = Gson().fromJson(response, DingtalkInnerRobotResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, DingtalkInnerRobotResult::class.java) }.getOrNull()
                         if (!TextUtils.isEmpty(resp?.accessToken)) {
-                            accessToken = resp.accessToken.toString()
+                            accessToken = resp!!.accessToken.toString()
                             expiresIn = System.currentTimeMillis() + ((resp.expireIn ?: 7200) - 120) * 1000L //提前2分钟过期
-                            sendTextMsg(setting, msgInfo, rule, senderIndex, logId, msgId)
+                            // 切回 IO 线程渲染模板并发送，避免在 XHttp 主线程回调中阻塞（如 {{PHONE_AREA}}）
+                            SendDispatcher.dispatchIoTask(XUtil.getContext(), "dingtalk-inner:$logId") {
+                                runCatching {
+                                    sendTextMsg(setting, msgInfo, rule, senderIndex, logId, msgId)
+                                }.onFailure { err ->
+                                    SendUtils.updateLogs(logId, 0, err.message ?: err.toString())
+                                    SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
+                                }
+                            }
                         } else {
                             SendUtils.updateLogs(logId, 0, String.format(getString(R.string.request_failed_tips), response))
                             SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
@@ -156,7 +165,6 @@ class DingtalkInnerRobotUtils private constructor() {
             textMsgMap["msgParam"] = Gson().toJson(msgParam)
 
             val requestMsg: String = Gson().toJson(textMsgMap)
-            Log.i(TAG, "requestMsg:$requestMsg")
 
             val request = XHttp.post(requestUrl)
 
@@ -171,8 +179,6 @@ class DingtalkInnerRobotUtils private constructor() {
 
                 //代理的鉴权账号密码
                 if (setting.proxyAuthenticator && (!TextUtils.isEmpty(setting.proxyUsername) || !TextUtils.isEmpty(setting.proxyPassword))) {
-                    Log.i(TAG, "proxyUsername = ${setting.proxyUsername}, proxyPassword = ${setting.proxyPassword}")
-
                     if (setting.proxyType == Proxy.Type.HTTP) {
                         request.okproxyAuthenticator { _: Route?, response: Response ->
                             //设置代理服务器账号密码
@@ -189,10 +195,11 @@ class DingtalkInnerRobotUtils private constructor() {
                 }
             }
 
-            val accessToken: String by SharedPreference("accessToken_" + setting.agentID, "")
+            val cacheKey = tokenCacheKey(setting)
+            val accessToken: String by SharedPreference("dingtalk_token_$cacheKey", "")
+            var expiresIn: Long by SharedPreference("dingtalk_expires_$cacheKey", 0L)
             request.upJson(requestMsg).headers("x-acs-dingtalk-access-token", accessToken)
                 .keepJson(true)
-                .ignoreHttpsCert()
                 .retryCount(SettingUtils.requestRetryTimes) //超时重试的次数
                 .retryDelay(SettingUtils.requestDelayTime * 1000) //超时重试的延迟时间
                 .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000) //超时重试叠加延时
@@ -202,6 +209,10 @@ class DingtalkInnerRobotUtils private constructor() {
 
                     override fun onError(e: ApiException) {
                         Log.e(TAG, e.detailMessage)
+                        // 认证失败时立即失效缓存令牌，避免 2 小时内持续失败
+                        if (e.code == 401 || e.detailMessage.contains("InvalidAuthentication", ignoreCase = true)) {
+                            expiresIn = 0L
+                        }
                         val status = 0
                         SendUtils.updateLogs(logId, status, e.displayMessage)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
@@ -210,8 +221,11 @@ class DingtalkInnerRobotUtils private constructor() {
                     override fun onSuccess(response: String) {
                         Log.i(TAG, response)
 
-                        val resp = Gson().fromJson(response, DingtalkInnerRobotResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, DingtalkInnerRobotResult::class.java) }.getOrNull()
                         val status = if (!TextUtils.isEmpty(resp?.processQueryKey)) 2 else 0
+                        if (status == 0 && response.contains("InvalidAuthentication", ignoreCase = true)) {
+                            expiresIn = 0L
+                        }
                         SendUtils.updateLogs(logId, status, response)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
                     }

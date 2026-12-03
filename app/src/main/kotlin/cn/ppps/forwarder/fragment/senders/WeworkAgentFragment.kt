@@ -39,6 +39,7 @@ import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
 import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
+import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import java.net.Proxy
@@ -52,6 +53,8 @@ class WeworkAgentFragment : BaseFragment<FragmentSendersWeworkAgentBinding?>(), 
     private var titleBar: TitleBar? = null
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
+    private val disposables = CompositeDisposable()
+    private var activeDialog: MaterialDialog? = null
 
     @JvmField
     @AutoWired(name = KEY_SENDER_ID)
@@ -85,29 +88,36 @@ class WeworkAgentFragment : BaseFragment<FragmentSendersWeworkAgentBinding?>(), 
      * 初始化控件
      */
     override fun initViews() {
+        val b = binding ?: return
         //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
+        mCountDownHelper = CountDownButtonHelper(b.btnTest, SettingUtils.requestTimeout)
         mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = String.format(getString(R.string.seconds_n), time)
             }
 
             override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = getString(R.string.test)
             }
         })
 
         //新增
         if (senderId <= 0) {
             titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            b.btnDel.setText(R.string.discard)
             return
         }
 
         //编辑
-        binding!!.btnDel.setText(R.string.del)
+        b.btnDel.setText(R.string.del)
         Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
+            override fun onSubscribe(d: Disposable) {
+                disposables.add(d)
+            }
 
             override fun onError(e: Throwable) {
                 e.printStackTrace()
@@ -115,82 +125,86 @@ class WeworkAgentFragment : BaseFragment<FragmentSendersWeworkAgentBinding?>(), 
             }
 
             override fun onSuccess(sender: Sender) {
+                val cur = binding ?: return
+                if (!isAdded) return
                 if (isClone) {
                     titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
+                    cur.btnDel.setText(R.string.discard)
                 } else {
                     titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
                 }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
+                cur.etName.setText(sender.name)
+                cur.sbEnable.isChecked = sender.status == 1
                 val settingVo = Gson().fromJson(sender.jsonSetting, WeworkAgentSetting::class.java)
-                Log.d(TAG, settingVo.toString())
                 if (settingVo != null) {
-                    binding!!.etCorpID.setText(settingVo.corpID)
-                    binding!!.etAgentID.setText(settingVo.agentID)
-                    binding!!.etSecret.setText(settingVo.secret)
-                    binding!!.sbAtAll.isChecked = settingVo.atAll == true
-                    binding!!.etToUser.setText(settingVo.toUser)
-                    binding!!.etToParty.setText(settingVo.toParty)
-                    binding!!.etToTag.setText(settingVo.toTag)
-                    binding!!.layoutToUser.visibility = if (settingVo.atAll) View.GONE else View.VISIBLE
-                    binding!!.layoutToParty.visibility = if (settingVo.atAll) View.GONE else View.VISIBLE
-                    binding!!.layoutToTag.visibility = if (settingVo.atAll) View.GONE else View.VISIBLE
-                    binding!!.rgProxyType.check(settingVo.getProxyTypeCheckId())
-                    binding!!.etProxyHost.setText(settingVo.proxyHost)
-                    binding!!.etProxyPort.setText(settingVo.proxyPort)
-                    binding!!.sbProxyAuthenticator.isChecked = settingVo.proxyAuthenticator == true
-                    binding!!.etProxyUsername.setText(settingVo.proxyUsername)
-                    binding!!.etProxyPassword.setText(settingVo.proxyPassword)
-                    binding!!.etCustomizeAPI.setText(settingVo.customizeAPI)
+                    cur.etCorpID.setText(settingVo.corpID)
+                    cur.etAgentID.setText(settingVo.agentID)
+                    cur.etSecret.setText(settingVo.secret)
+                    cur.sbAtAll.isChecked = settingVo.atAll == true
+                    cur.etToUser.setText(settingVo.toUser)
+                    cur.etToParty.setText(settingVo.toParty)
+                    cur.etToTag.setText(settingVo.toTag)
+                    cur.layoutToUser.visibility = if (settingVo.atAll) View.GONE else View.VISIBLE
+                    cur.layoutToParty.visibility = if (settingVo.atAll) View.GONE else View.VISIBLE
+                    cur.layoutToTag.visibility = if (settingVo.atAll) View.GONE else View.VISIBLE
+                    cur.rgProxyType.check(settingVo.getProxyTypeCheckId())
+                    cur.etProxyHost.setText(settingVo.proxyHost)
+                    cur.etProxyPort.setText(settingVo.proxyPort)
+                    cur.sbProxyAuthenticator.isChecked = settingVo.proxyAuthenticator == true
+                    cur.etProxyUsername.setText(settingVo.proxyUsername)
+                    cur.etProxyPassword.setText(settingVo.proxyPassword)
+                    cur.etCustomizeAPI.setText(settingVo.customizeAPI)
                 }
             }
         })
     }
 
     override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.sbAtAll.setOnCheckedChangeListener(this)
-        binding!!.sbProxyAuthenticator.setOnCheckedChangeListener(this)
-        binding!!.rgProxyType.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
+        val b = binding ?: return
+        b.btnTest.setOnClickListener(this)
+        b.btnDel.setOnClickListener(this)
+        b.btnSave.setOnClickListener(this)
+        b.sbAtAll.setOnCheckedChangeListener(this)
+        b.sbProxyAuthenticator.setOnCheckedChangeListener(this)
+        b.rgProxyType.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
+            val cur = binding ?: return@setOnCheckedChangeListener
             if (checkedId == R.id.rb_proxyHttp || checkedId == R.id.rb_proxySocks) {
-                binding!!.layoutProxyHost.visibility = View.VISIBLE
-                binding!!.layoutProxyPort.visibility = View.VISIBLE
-                binding!!.layoutProxyAuthenticator.visibility = if (binding!!.sbProxyAuthenticator.isChecked) View.VISIBLE else View.GONE
+                cur.layoutProxyHost.visibility = View.VISIBLE
+                cur.layoutProxyPort.visibility = View.VISIBLE
+                cur.layoutProxyAuthenticator.visibility = if (cur.sbProxyAuthenticator.isChecked) View.VISIBLE else View.GONE
             } else {
-                binding!!.layoutProxyHost.visibility = View.GONE
-                binding!!.layoutProxyPort.visibility = View.GONE
-                binding!!.layoutProxyAuthenticator.visibility = View.GONE
+                cur.layoutProxyHost.visibility = View.GONE
+                cur.layoutProxyPort.visibility = View.GONE
+                cur.layoutProxyAuthenticator.visibility = View.GONE
             }
         }
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
+        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(viewLifecycleOwner) { mCountDownHelper?.finish() }
     }
 
     @SuppressLint("SetTextI18n")
     override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
+        val cur = binding ?: return
         when (buttonView.id) {
             R.id.sb_at_all -> {
                 if (isChecked) {
-                    binding!!.etToUser.setText("@all")
-                    binding!!.etToParty.setText("")
-                    binding!!.etToTag.setText("")
-                    binding!!.layoutToUser.visibility = View.GONE
-                    binding!!.layoutToParty.visibility = View.GONE
-                    binding!!.layoutToTag.visibility = View.GONE
+                    cur.etToUser.setText("@all")
+                    cur.etToParty.setText("")
+                    cur.etToTag.setText("")
+                    cur.layoutToUser.visibility = View.GONE
+                    cur.layoutToParty.visibility = View.GONE
+                    cur.layoutToTag.visibility = View.GONE
                 } else {
-                    binding!!.etToUser.setText("")
-                    binding!!.etToParty.setText("")
-                    binding!!.etToTag.setText("")
-                    binding!!.layoutToUser.visibility = View.VISIBLE
-                    binding!!.layoutToParty.visibility = View.VISIBLE
-                    binding!!.layoutToTag.visibility = View.VISIBLE
+                    cur.etToUser.setText("")
+                    cur.etToParty.setText("")
+                    cur.etToTag.setText("")
+                    cur.layoutToUser.visibility = View.VISIBLE
+                    cur.layoutToParty.visibility = View.VISIBLE
+                    cur.layoutToTag.visibility = View.VISIBLE
                 }
             }
 
             R.id.sb_proxyAuthenticator -> {
-                binding!!.layoutProxyAuthenticator.visibility = if (isChecked) View.VISIBLE else View.GONE
+                cur.layoutProxyAuthenticator.visibility = if (isChecked) View.VISIBLE else View.GONE
             }
 
             else -> {}
@@ -200,15 +214,15 @@ class WeworkAgentFragment : BaseFragment<FragmentSendersWeworkAgentBinding?>(), 
     @SingleClick
     override fun onClick(v: View) {
         try {
+            val b = binding ?: return
             when (v.id) {
                 R.id.btn_test -> {
+                    val settingVo = checkSetting()
+                    val name = b.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                    val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                     mCountDownHelper?.start()
                     Thread {
                         try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                             WeworkAgentUtils.sendMsg(settingVo, msgInfo)
                         } catch (e: Exception) {
                             e.printStackTrace()
@@ -226,7 +240,8 @@ class WeworkAgentFragment : BaseFragment<FragmentSendersWeworkAgentBinding?>(), 
                         return
                     }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
+                    activeDialog?.dismiss()
+                    activeDialog = MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
                         viewModel.delete(senderId)
                         XToastUtils.success(R.string.delete_sender_toast)
                         popToBack()
@@ -235,16 +250,15 @@ class WeworkAgentFragment : BaseFragment<FragmentSendersWeworkAgentBinding?>(), 
                 }
 
                 R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
+                    val name = b.etName.text.toString().trim()
                     if (TextUtils.isEmpty(name)) {
                         throw Exception(getString(R.string.invalid_name))
                     }
 
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
+                    val status = if (b.sbEnable.isChecked) 1 else 0
                     val settingVo = checkSetting()
                     if (isClone) senderId = 0
                     val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
 
                     viewModel.insertOrUpdate(senderNew)
                     XToastUtils.success(R.string.tipSaveSuccess)
@@ -260,41 +274,42 @@ class WeworkAgentFragment : BaseFragment<FragmentSendersWeworkAgentBinding?>(), 
     }
 
     private fun checkSetting(): WeworkAgentSetting {
-        val corpID = binding!!.etCorpID.text.toString().trim()
-        val agentID = binding!!.etAgentID.text.toString().trim()
-        val secret = binding!!.etSecret.text.toString().trim()
+        val b = binding ?: throw IllegalStateException("View binding is null")
+        val corpID = b.etCorpID.text.toString().trim()
+        val agentID = b.etAgentID.text.toString().trim()
+        val secret = b.etSecret.text.toString().trim()
         if (TextUtils.isEmpty(corpID) || TextUtils.isEmpty(agentID) || TextUtils.isEmpty(secret)) {
             throw Exception(getString(R.string.invalid_wework_agent))
         }
 
-        val atAll = binding!!.sbAtAll.isChecked
-        val toUser = binding!!.etToUser.text.toString().trim()
-        val toParty = binding!!.etToParty.text.toString().trim()
-        val toTag = binding!!.etToTag.text.toString().trim()
+        val atAll = b.sbAtAll.isChecked
+        val toUser = b.etToUser.text.toString().trim()
+        val toParty = b.etToParty.text.toString().trim()
+        val toTag = b.etToTag.text.toString().trim()
         if (!atAll && TextUtils.isEmpty(toUser) && TextUtils.isEmpty(toParty) && TextUtils.isEmpty(toTag)) {
             throw Exception(getString(R.string.invalid_at_mobiles))
         }
 
-        val proxyType: Proxy.Type = when (binding!!.rgProxyType.checkedRadioButtonId) {
+        val proxyType: Proxy.Type = when (b.rgProxyType.checkedRadioButtonId) {
             R.id.rb_proxyHttp -> Proxy.Type.HTTP
             R.id.rb_proxySocks -> Proxy.Type.SOCKS
             else -> Proxy.Type.DIRECT
         }
-        val proxyHost = binding!!.etProxyHost.text.toString().trim()
-        val proxyPort = binding!!.etProxyPort.text.toString().trim()
+        val proxyHost = b.etProxyHost.text.toString().trim()
+        val proxyPort = b.etProxyPort.text.toString().trim()
 
         if (proxyType != Proxy.Type.DIRECT && (TextUtils.isEmpty(proxyHost) || TextUtils.isEmpty(proxyPort))) {
             throw Exception(getString(R.string.invalid_host_or_port))
         }
 
-        val proxyAuthenticator = binding!!.sbProxyAuthenticator.isChecked
-        val proxyUsername = binding!!.etProxyUsername.text.toString().trim()
-        val proxyPassword = binding!!.etProxyPassword.text.toString().trim()
+        val proxyAuthenticator = b.sbProxyAuthenticator.isChecked
+        val proxyUsername = b.etProxyUsername.text.toString().trim()
+        val proxyPassword = b.etProxyPassword.text.toString().trim()
         if (proxyAuthenticator && TextUtils.isEmpty(proxyUsername) && TextUtils.isEmpty(proxyPassword)) {
             throw Exception(getString(R.string.invalid_username_or_password))
         }
 
-        val customizeAPI = binding!!.etCustomizeAPI.text.toString().trim()
+        val customizeAPI = b.etCustomizeAPI.text.toString().trim()
         if (!CommonUtils.checkUrl(customizeAPI, true)) {
             throw Exception(getString(R.string.invalid_customize_api))
         }
@@ -303,7 +318,11 @@ class WeworkAgentFragment : BaseFragment<FragmentSendersWeworkAgentBinding?>(), 
     }
 
     override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
+        disposables.clear()
+        activeDialog?.dismiss()
+        activeDialog = null
+        mCountDownHelper?.recycle()
+        mCountDownHelper = null
         super.onDestroyView()
     }
 

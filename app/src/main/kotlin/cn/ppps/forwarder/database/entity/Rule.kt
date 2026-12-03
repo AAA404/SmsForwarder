@@ -278,7 +278,7 @@ data class Rule(
             }
         }
 
-        val checked = if (value.contains("&&") || value.contains("||")) {
+        val checked = if (check != CHECK_REGEX && (value.contains("&&") || value.contains("||"))) {
             parseAndEvaluate(value)
         } else {
             evaluateCondition(value)

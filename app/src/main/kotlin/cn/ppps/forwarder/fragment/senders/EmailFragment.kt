@@ -13,11 +13,6 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.fragment.app.viewModels
-import com.google.gson.Gson
-import com.hjq.permissions.OnPermissionCallback
-import com.hjq.permissions.XXPermissions
-import com.hjq.permissions.permission.PermissionLists
-import com.hjq.permissions.permission.base.IPermission
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
@@ -39,6 +34,11 @@ import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.mail.OpenKeychainHelper
 import cn.ppps.forwarder.utils.sender.EmailUtils
+import com.google.gson.Gson
+import com.hjq.permissions.OnPermissionCallback
+import com.hjq.permissions.XXPermissions
+import com.hjq.permissions.permission.PermissionLists
+import com.hjq.permissions.permission.base.IPermission
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
@@ -52,6 +52,7 @@ import com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
 import com.xuexiang.xutil.resource.ResUtils.getStringArray
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
+import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import org.openintents.openpgp.OpenPgpError
@@ -74,7 +75,9 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
     private var titleBar: TitleBar? = null
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
-    private var mailType: String = getString(R.string.other_mail_type) //邮箱类型
+    private val disposables = CompositeDisposable()
+    private var activeDialog: MaterialDialog? = null
+    private var mailType: String = "" //邮箱类型（在 initViews 中初始化，避免构造阶段调用 getString 崩溃）
     private var recipientItemMap: MutableMap<Int, LinearLayout> = mutableMapOf()
     private val downloadPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
 
@@ -118,58 +121,66 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
      * 初始化控件
      */
     override fun initViews() {
+        val b = binding ?: return
+        mailType = getString(R.string.other_mail_type)
+
         //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
+        mCountDownHelper = CountDownButtonHelper(b.btnTest, SettingUtils.requestTimeout)
+        mCountDownHelper?.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = String.format(getString(R.string.seconds_n), time)
             }
 
             override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = getString(R.string.test)
             }
         })
 
         val mailTypeArray = getStringArray(R.array.MailType)
-        binding!!.spMailType.setOnItemSelectedListener { _: MaterialSpinner?, position: Int, _: Long, item: Any ->
+        b.spMailType.setOnItemSelectedListener { _: MaterialSpinner?, position: Int, _: Long, item: Any ->
             mailType = item.toString()
-            //XToastUtils.warning(mailType)
-            binding!!.layoutServiceSetting.visibility = if (position == mailTypeArray.size - 1) View.VISIBLE else View.GONE
+            binding?.layoutServiceSetting?.visibility = if (position == mailTypeArray.size - 1) View.VISIBLE else View.GONE
         }
-        binding!!.spMailType.setOnNothingSelectedListener {
+        b.spMailType.setOnNothingSelectedListener {
             mailType = mailTypeArray[mailTypeArray.size - 1]
-            binding!!.spMailType.selectedIndex = mailTypeArray.size - 1
-            binding!!.layoutServiceSetting.visibility = View.VISIBLE
+            binding?.spMailType?.selectedIndex = mailTypeArray.size - 1
+            binding?.layoutServiceSetting?.visibility = View.VISIBLE
         }
-        binding!!.spMailType.selectedIndex = mailTypeArray.size - 1
-        binding!!.layoutServiceSetting.visibility = View.VISIBLE
+        b.spMailType.selectedIndex = mailTypeArray.size - 1
+        b.layoutServiceSetting.visibility = View.VISIBLE
 
-        binding!!.rgEncryptionProtocol.setOnCheckedChangeListener { _, checkedId ->
+        b.rgEncryptionProtocol.setOnCheckedChangeListener { _, checkedId ->
+            val cur = binding ?: return@setOnCheckedChangeListener
+            if (!isAdded) return@setOnCheckedChangeListener
             when (checkedId) {
                 R.id.rb_encryption_protocol_smime -> {
                     encryptionProtocol = "S/MIME"
-                    binding!!.layoutSenderKeystore.visibility = View.VISIBLE
-                    binding!!.layoutOpenkeychainSignKey.visibility = View.GONE
-                    binding!!.tvSenderKeystore.text = getString(R.string.sender_smime_keystore)
-                    binding!!.tvEmailTo.text = getString(R.string.email_to_smime)
-                    binding!!.tvEmailToTips.text = getString(R.string.email_to_smime_tips)
+                    cur.layoutSenderKeystore.visibility = View.VISIBLE
+                    cur.layoutOpenkeychainSignKey.visibility = View.GONE
+                    cur.tvSenderKeystore.text = getString(R.string.sender_smime_keystore)
+                    cur.tvEmailTo.text = getString(R.string.email_to_smime)
+                    cur.tvEmailToTips.text = getString(R.string.email_to_smime_tips)
                 }
 
                 R.id.rb_encryption_protocol_openpgp -> {
                     encryptionProtocol = "OpenPGP"
-                    binding!!.layoutSenderKeystore.visibility = View.VISIBLE
-                    binding!!.layoutOpenkeychainSignKey.visibility = View.GONE
-                    binding!!.tvSenderKeystore.text = getString(R.string.sender_openpgp_keystore)
-                    binding!!.tvEmailTo.text = getString(R.string.email_to_openpgp)
-                    binding!!.tvEmailToTips.text = getString(R.string.email_to_openpgp_tips)
+                    cur.layoutSenderKeystore.visibility = View.VISIBLE
+                    cur.layoutOpenkeychainSignKey.visibility = View.GONE
+                    cur.tvSenderKeystore.text = getString(R.string.sender_openpgp_keystore)
+                    cur.tvEmailTo.text = getString(R.string.email_to_openpgp)
+                    cur.tvEmailToTips.text = getString(R.string.email_to_openpgp_tips)
                 }
 
                 R.id.rb_encryption_protocol_openkeychain -> {
                     encryptionProtocol = "OpenKeychain"
-                    binding!!.layoutSenderKeystore.visibility = View.GONE
-                    binding!!.layoutOpenkeychainSignKey.visibility = View.VISIBLE
-                    binding!!.tvEmailTo.text = getString(R.string.email_to_openkeychain)
-                    binding!!.tvEmailToTips.text = getString(R.string.email_to_openkeychain_tips)
+                    cur.layoutSenderKeystore.visibility = View.GONE
+                    cur.layoutOpenkeychainSignKey.visibility = View.VISIBLE
+                    cur.tvEmailTo.text = getString(R.string.email_to_openkeychain)
+                    cur.tvEmailToTips.text = getString(R.string.email_to_openkeychain_tips)
                     if (!OpenKeychainHelper.isProviderInstalled(requireContext())) {
                         XToastUtils.warning(R.string.openkeychain_not_installed)
                     }
@@ -177,10 +188,10 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
 
                 else -> {
                     encryptionProtocol = "Plain"
-                    binding!!.layoutSenderKeystore.visibility = View.GONE
-                    binding!!.layoutOpenkeychainSignKey.visibility = View.GONE
-                    binding!!.tvEmailTo.text = getString(R.string.email_to)
-                    binding!!.tvEmailToTips.text = getString(R.string.email_to_tips)
+                    cur.layoutSenderKeystore.visibility = View.GONE
+                    cur.layoutOpenkeychainSignKey.visibility = View.GONE
+                    cur.tvEmailTo.text = getString(R.string.email_to)
+                    cur.tvEmailToTips.text = getString(R.string.email_to_tips)
                 }
             }
 
@@ -193,20 +204,22 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
         }
 
         //创建标签按钮
-        CommonUtils.createTagButtons(requireContext(), binding!!.glTitleTemplate, binding!!.etTitleTemplate)
-        CommonUtils.createTagButtons(requireContext(), binding!!.glNickname, binding!!.etNickname)
+        CommonUtils.createTagButtons(requireContext(), b.glTitleTemplate, b.etTitleTemplate)
+        CommonUtils.createTagButtons(requireContext(), b.glNickname, b.etNickname)
 
         //新增
         if (senderId <= 0) {
             titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            b.btnDel.setText(R.string.discard)
             return
         }
 
         //编辑
-        binding!!.btnDel.setText(R.string.del)
+        b.btnDel.setText(R.string.del)
         Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
+            override fun onSubscribe(d: Disposable) {
+                disposables.add(d)
+            }
 
             override fun onError(e: Throwable) {
                 e.printStackTrace()
@@ -214,16 +227,17 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
             }
 
             override fun onSuccess(sender: Sender) {
+                val cur = binding ?: return
+                if (!isAdded) return
                 if (isClone) {
                     titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
+                    cur.btnDel.setText(R.string.discard)
                 } else {
                     titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
                 }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
+                cur.etName.setText(sender.name)
+                cur.sbEnable.isChecked = sender.status == 1
                 val settingVo = Gson().fromJson(sender.jsonSetting, EmailSetting::class.java)
-                Log.d(TAG, settingVo.toString())
                 if (settingVo != null) {
                     if (!TextUtils.isEmpty(settingVo.mailType)) {
                         mailType = settingVo.mailType
@@ -231,22 +245,22 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         if (mailType == "other" || mailType == "其他邮箱" || mailType == "其他郵箱") {
                             mailType = getString(R.string.other_mail_type)
                         }
-                        binding!!.spMailType.setSelectedItem(mailType)
+                        cur.spMailType.setSelectedItem(mailType)
                         if (mailType != getString(R.string.other_mail_type)) {
-                            binding!!.layoutServiceSetting.visibility = View.GONE
+                            cur.layoutServiceSetting.visibility = View.GONE
                         }
                     }
-                    binding!!.etFromEmail.setText(settingVo.fromEmail)
-                    binding!!.etPwd.setText(settingVo.pwd)
-                    binding!!.etFromEmailAlias.setText(settingVo.fromEmailAlias)
-                    binding!!.etNickname.setText(settingVo.nickname)
-                    binding!!.etHost.setText(settingVo.host)
-                    binding!!.etPort.setText(settingVo.port)
-                    binding!!.sbSsl.isChecked = settingVo.ssl == true
-                    binding!!.sbStartTls.isChecked = settingVo.startTls == true
-                    binding!!.etTitleTemplate.setText(settingVo.title)
+                    cur.etFromEmail.setText(settingVo.fromEmail)
+                    cur.etPwd.setText(settingVo.pwd)
+                    cur.etFromEmailAlias.setText(settingVo.fromEmailAlias)
+                    cur.etNickname.setText(settingVo.nickname)
+                    cur.etHost.setText(settingVo.host)
+                    cur.etPort.setText(settingVo.port)
+                    cur.sbSsl.isChecked = settingVo.ssl == true
+                    cur.sbStartTls.isChecked = settingVo.startTls == true
+                    cur.etTitleTemplate.setText(settingVo.title)
                     encryptionProtocol = settingVo.encryptionProtocol
-                    binding!!.rgEncryptionProtocol.check(settingVo.getEncryptionProtocolCheckId())
+                    cur.rgEncryptionProtocol.check(settingVo.getEncryptionProtocolCheckId())
                     if (settingVo.recipients.isNotEmpty()) {
                         for ((email, cert) in settingVo.recipients) {
                             addRecipientItem(email, cert)
@@ -260,8 +274,8 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                             }
                         }
                     }
-                    binding!!.etSenderKeystore.setText(settingVo.keystore)
-                    binding!!.etSenderPassword.setText(settingVo.password)
+                    cur.etSenderKeystore.setText(settingVo.keystore)
+                    cur.etSenderPassword.setText(settingVo.password)
                     openKeychainSignKeyId = settingVo.openKeychainSignKeyId
                     openKeychainSignKeyDesc = settingVo.openKeychainSignKeyDesc
                     updateOpenKeychainSignKeyText()
@@ -271,39 +285,40 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
     }
 
     override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.btnAddRecipient.setOnClickListener {
+        val b = binding ?: return
+        b.btnTest.setOnClickListener(this)
+        b.btnDel.setOnClickListener(this)
+        b.btnSave.setOnClickListener(this)
+        b.btnAddRecipient.setOnClickListener {
             addRecipientItem()
         }
-        binding!!.btnSenderKeystorePicker.setOnClickListener {
-            pickCert(binding!!.etSenderKeystore)
+        b.btnSenderKeystorePicker.setOnClickListener {
+            binding?.etSenderKeystore?.let { pickCert(it) }
         }
-        binding!!.btnOpenkeychainSignKeyPicker.setOnClickListener {
+        b.btnOpenkeychainSignKeyPicker.setOnClickListener {
             pickOpenKeychainSignKey()
         }
-        binding!!.btnOpenkeychainSignKeyClear.setOnClickListener {
+        b.btnOpenkeychainSignKeyClear.setOnClickListener {
             openKeychainSignKeyId = 0L
             openKeychainSignKeyDesc = ""
             updateOpenKeychainSignKeyText()
         }
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
+        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(viewLifecycleOwner) { mCountDownHelper?.finish() }
     }
 
     @SingleClick
     override fun onClick(v: View) {
+        val b = binding ?: return
         try {
             when (v.id) {
 
                 R.id.btn_test -> {
+                    val settingVo = checkSetting()
+                    val name = b.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                    val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                     mCountDownHelper?.start()
                     Thread {
                         try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                             EmailUtils.sendMsg(settingVo, msgInfo)
                         } catch (e: Exception) {
                             e.printStackTrace()
@@ -321,25 +336,31 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         return
                     }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
+                    activeDialog?.dismiss()
+                    activeDialog = MaterialDialog.Builder(requireContext())
+                        .title(R.string.delete_sender_title)
+                        .content(R.string.delete_sender_tips)
+                        .positiveText(R.string.lab_yes)
+                        .negativeText(R.string.lab_no)
+                        .onPositive { _: MaterialDialog?, _: DialogAction? ->
+                            viewModel.delete(senderId)
+                            XToastUtils.success(R.string.delete_sender_toast)
+                            popToBack()
+                        }
+                        .show()
                     return
                 }
 
                 R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
+                    val name = b.etName.text.toString().trim()
                     if (TextUtils.isEmpty(name)) {
                         throw Exception(getString(R.string.invalid_name))
                     }
 
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
+                    val status = if (b.sbEnable.isChecked) 1 else 0
                     val settingVo = checkSetting()
                     if (isClone) senderId = 0
                     val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
 
                     viewModel.insertOrUpdate(senderNew)
                     XToastUtils.success(R.string.tipSaveSuccess)
@@ -355,8 +376,9 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
     }
 
     private fun checkSetting(): EmailSetting {
-        val fromEmail = binding!!.etFromEmail.text.toString().trim()
-        val pwd = binding!!.etPwd.text.toString().trim()
+        val b = binding ?: throw IllegalStateException("View binding is null")
+        val fromEmail = b.etFromEmail.text.toString().trim()
+        val pwd = b.etPwd.text.toString().trim()
         val recipients = getRecipientsFromRecipientItemMap()
         if (TextUtils.isEmpty(fromEmail) || TextUtils.isEmpty(pwd) || recipients.isEmpty()) {
             throw Exception(getString(R.string.invalid_email))
@@ -365,7 +387,6 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
             if (!CommonUtils.checkEmail(email)) {
                 throw Exception(String.format(getString(R.string.invalid_recipient_email), email))
             }
-            Log.d(TAG, "email: $email, cert: $cert")
             when (encryptionProtocol) {
                 "OpenKeychain" -> {
                     if (!OpenKeychainHelper.isProviderInstalled(requireContext())) {
@@ -378,17 +399,16 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         cert.first.isNotEmpty() && cert.second.isNotEmpty() -> {
                             try {
                                 // 判断是否有效的PKCS12私钥证书
-                                val fileInputStream = if (cert.first.startsWith("/")) {
+                                val keyStore = KeyStore.getInstance("PKCS12")
+                                (if (cert.first.startsWith("/")) {
                                     FileInputStream(cert.first)
                                 } else {
-                                    val decodedBytes = Base64.decode(cert.first)
-                                    ByteArrayInputStream(decodedBytes)
+                                    ByteArrayInputStream(Base64.decode(cert.first))
+                                }).use { stream ->
+                                    keyStore.load(stream, cert.second.toCharArray())
                                 }
-                                val keyStore = KeyStore.getInstance("PKCS12")
-                                keyStore.load(fileInputStream, cert.second.toCharArray())
                                 val alias = keyStore.aliases().nextElement()
-                                val recipientPublicKey = keyStore.getCertificate(alias) as X509Certificate
-                                Log.d(TAG, "PKCS12 Certificate: $recipientPublicKey")
+                                keyStore.getCertificate(alias) as X509Certificate
                             } catch (e: Exception) {
                                 e.printStackTrace()
                                 throw Exception(String.format(getString(R.string.invalid_pkcs12_certificate), email))
@@ -398,15 +418,14 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         cert.first.isNotEmpty() && cert.second.isEmpty() -> {
                             try {
                                 // 判断是否有效的X.509公钥证书
-                                val fileInputStream = if (cert.first.startsWith("/")) {
+                                val certFactory = CertificateFactory.getInstance("X.509")
+                                (if (cert.first.startsWith("/")) {
                                     FileInputStream(cert.first)
                                 } else {
-                                    val decodedBytes = Base64.decode(cert.first)
-                                    ByteArrayInputStream(decodedBytes)
+                                    ByteArrayInputStream(Base64.decode(cert.first))
+                                }).use { stream ->
+                                    certFactory.generateCertificate(stream) as X509Certificate
                                 }
-                                val certFactory = CertificateFactory.getInstance("X.509")
-                                val recipientPublicKey = certFactory.generateCertificate(fileInputStream) as X509Certificate
-                                Log.d(TAG, "X.509 Certificate: $recipientPublicKey")
                             } catch (e: Exception) {
                                 e.printStackTrace()
                                 throw Exception(String.format(getString(R.string.invalid_x509_certificate), email))
@@ -420,16 +439,15 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         cert.first.isNotEmpty() && cert.second.isNotEmpty() -> {
                             try {
                                 //从私钥证书文件提取公钥
-                                val recipientPrivateKeyStream = if (cert.first.startsWith("/")) {
+                                (if (cert.first.startsWith("/")) {
                                     FileInputStream(cert.first)
                                 } else {
-                                    val decodedBytes = Base64.decode(cert.first)
-                                    ByteArrayInputStream(decodedBytes)
+                                    ByteArrayInputStream(Base64.decode(cert.first))
+                                }).use { stream ->
+                                    val recipientPGPSecretKeyRing = PGPainless.readKeyRing().secretKeyRing(stream)
+                                    val recipientPGPPublicKeyRing = PGPainless.extractCertificate(recipientPGPSecretKeyRing!!)
+                                    KeyRingInfo(recipientPGPPublicKeyRing)
                                 }
-                                val recipientPGPSecretKeyRing = PGPainless.readKeyRing().secretKeyRing(recipientPrivateKeyStream)
-                                val recipientPGPPublicKeyRing = PGPainless.extractCertificate(recipientPGPSecretKeyRing!!)
-                                val keyInfo = KeyRingInfo(recipientPGPPublicKeyRing)
-                                Log.d(TAG, "recipientPGPPublicKeyRing: $keyInfo")
                             } catch (e: Exception) {
                                 e.printStackTrace()
                                 throw Exception(String.format(getString(R.string.invalid_x509_certificate), email))
@@ -439,15 +457,14 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         cert.first.isNotEmpty() && cert.second.isEmpty() -> {
                             try {
                                 //从证书文件提取公钥
-                                val recipientPublicKeyStream = if (cert.first.startsWith("/")) {
+                                (if (cert.first.startsWith("/")) {
                                     FileInputStream(cert.first)
                                 } else {
-                                    val decodedBytes = Base64.decode(cert.first)
-                                    ByteArrayInputStream(decodedBytes)
+                                    ByteArrayInputStream(Base64.decode(cert.first))
+                                }).use { stream ->
+                                    val recipientPGPPublicKeyRing = PGPainless.readKeyRing().publicKeyRing(stream)
+                                    KeyRingInfo(recipientPGPPublicKeyRing!!)
                                 }
-                                val recipientPGPPublicKeyRing = PGPainless.readKeyRing().publicKeyRing(recipientPublicKeyStream)
-                                val keyInfo = KeyRingInfo(recipientPGPPublicKeyRing!!)
-                                Log.d(TAG, "recipientPGPPublicKeyRing: $keyInfo")
                             } catch (e: Exception) {
                                 e.printStackTrace()
                                 throw Exception(String.format(getString(R.string.invalid_x509_certificate), email))
@@ -457,56 +474,55 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                 }
             }
         }
-        val host = binding!!.etHost.text.toString().trim()
-        val port = binding!!.etPort.text.toString().trim()
+        val host = b.etHost.text.toString().trim()
+        val port = b.etPort.text.toString().trim()
         if (mailType == getString(R.string.other_mail_type) && (TextUtils.isEmpty(host) || TextUtils.isEmpty(port))) {
             throw Exception(getString(R.string.invalid_email_server))
         }
 
-        val fromEmailAlias = binding!!.etFromEmailAlias.text.toString().trim()
-        val nickname = binding!!.etNickname.text.toString().trim()
-        val ssl = binding!!.sbSsl.isChecked
-        val startTls = binding!!.sbStartTls.isChecked
-        val title = binding!!.etTitleTemplate.text.toString().trim()
-        val keystore = binding!!.etSenderKeystore.text.toString().trim()
-        val password = binding!!.etSenderPassword.text.toString().trim()
+        val fromEmailAlias = b.etFromEmailAlias.text.toString().trim()
+        val nickname = b.etNickname.text.toString().trim()
+        val ssl = b.sbSsl.isChecked
+        val startTls = b.sbStartTls.isChecked
+        val title = b.etTitleTemplate.text.toString().trim()
+        val keystore = b.etSenderKeystore.text.toString().trim()
+        val password = b.etSenderPassword.text.toString().trim()
         if (keystore.isNotEmpty()) {
-            val senderPrivateKeyStream = if (keystore.startsWith("/")) {
+            (if (keystore.startsWith("/")) {
                 FileInputStream(keystore)
             } else {
-                val decodedBytes = Base64.decode(keystore)
-                ByteArrayInputStream(decodedBytes)
-            }
-            if (senderPrivateKeyStream.available() <= 0) {
-                throw Exception(getString(R.string.invalid_sender_keystore))
-            }
-            when (encryptionProtocol) {
-                "S/MIME" -> {
-                    try {
-                        // 判断是否有效的PKCS12私钥证书
-                        val keyStore = KeyStore.getInstance("PKCS12")
-                        keyStore.load(senderPrivateKeyStream, password.toCharArray())
-                        val alias = keyStore.aliases().nextElement()
-                        val certificate = keyStore.getCertificate(alias) as X509Certificate
-                        Log.d(TAG, "PKCS12 Certificate: $certificate")
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                        throw Exception(getString(R.string.invalid_sender_keystore))
-                    }
+                ByteArrayInputStream(Base64.decode(keystore))
+            }).use { senderPrivateKeyStream ->
+                if (senderPrivateKeyStream.available() <= 0) {
+                    throw Exception(getString(R.string.invalid_sender_keystore))
                 }
-
-                "OpenPGP" -> {
-                    try {
-                        val senderPGPSecretKeyRing = PGPainless.readKeyRing().secretKeyRing(senderPrivateKeyStream)
-                        val keyInfo = KeyRingInfo(senderPGPSecretKeyRing!!)
-                        Log.d(TAG, "senderPGPSecretKeyRing: $keyInfo")
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                        throw Exception(getString(R.string.invalid_sender_keystore))
+                when (encryptionProtocol) {
+                    "S/MIME" -> {
+                        try {
+                            // 判断是否有效的PKCS12私钥证书
+                            val keyStore = KeyStore.getInstance("PKCS12")
+                            keyStore.load(senderPrivateKeyStream, password.toCharArray())
+                            val alias = keyStore.aliases().nextElement()
+                            keyStore.getCertificate(alias) as X509Certificate
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            throw Exception(getString(R.string.invalid_sender_keystore))
+                        }
                     }
+
+                    "OpenPGP" -> {
+                        try {
+                            val senderPGPSecretKeyRing = PGPainless.readKeyRing().secretKeyRing(senderPrivateKeyStream)
+                            KeyRingInfo(senderPGPSecretKeyRing!!)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            throw Exception(getString(R.string.invalid_sender_keystore))
+                        }
+                    }
+
+                    else -> Unit
                 }
             }
-
         }
 
         return EmailSetting(mailType, fromEmail, pwd, nickname, host, port, ssl, startTls, title, recipients, "", keystore, password, encryptionProtocol, fromEmailAlias, openKeychainSignKeyId, openKeychainSignKeyDesc)
@@ -522,17 +538,15 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
      * @param cert             recipient的cert，为空则不设置
      */
     private fun addRecipientItem(email: String = "", cert: Any? = null) {
+        val b = binding ?: return
         val itemAddRecipient = View.inflate(requireContext(), R.layout.item_add_recipient, null) as LinearLayout
         val etRecipientEmail = itemAddRecipient.findViewById<EditText>(R.id.et_recipient_email)
         val etRecipientKeystore = itemAddRecipient.findViewById<EditText>(R.id.et_recipient_keystore)
         val etRecipientPassword = itemAddRecipient.findViewById<EditText>(R.id.et_recipient_password)
         etRecipientEmail.setText(email)
-        Log.d(TAG, "cert: $cert")
         when (cert) {
             is String -> etRecipientKeystore.setText(cert)
             is Pair<*, *> -> {
-                Log.d(TAG, "cert.first: ${cert.first}")
-                Log.d(TAG, "cert.second: ${cert.second}")
                 etRecipientKeystore.setText(cert.first.toString())
                 etRecipientPassword.setText(cert.second.toString())
             }
@@ -542,7 +556,7 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
         ivDel.tag = recipientItemId
         ivDel.setOnClickListener {
             val itemId = it.tag as Int
-            binding!!.layoutRecipients.removeView(recipientItemMap[itemId])
+            binding?.layoutRecipients?.removeView(recipientItemMap[itemId])
             recipientItemMap.remove(itemId)
         }
 
@@ -550,14 +564,14 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
         btnFilePicker.tag = recipientItemId
         btnFilePicker.setOnClickListener {
             val itemId = it.tag as Int
-            val etKeyStore = recipientItemMap[itemId]!!.findViewById<EditText>(R.id.et_recipient_keystore)
+            val etKeyStore = recipientItemMap[itemId]?.findViewById<EditText>(R.id.et_recipient_keystore) ?: return@setOnClickListener
             pickCert(etKeyStore)
         }
 
         val layoutRecipientKeystore = itemAddRecipient.findViewById<LinearLayout>(R.id.layout_recipient_keystore)
         layoutRecipientKeystore.visibility = if (encryptionProtocol == "Plain" || encryptionProtocol == "OpenKeychain") View.GONE else View.VISIBLE
 
-        binding!!.layoutRecipients.addView(itemAddRecipient)
+        b.layoutRecipients.addView(itemAddRecipient)
         recipientItemMap[recipientItemId] = itemAddRecipient
         recipientItemId++
     }
@@ -578,7 +592,6 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
             val password = etRecipientPassword.text.toString().trim()
             recipients[email] = Pair(keystore, password)
         }
-        Log.d(TAG, "recipients: $recipients")
         return recipients
     }
 
@@ -588,14 +601,16 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
             .permission(PermissionLists.getManageExternalStoragePermission())
             .request(object : OnPermissionCallback {
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
+                    if (!isAdded || binding == null) return
+                    val act = activity ?: return
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
                         // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
+                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(act, deniedList)
                         if (doNotAskAgain) {
                             XToastUtils.error(R.string.toast_denied_never)
                             // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                            XXPermissions.startPermissionActivity(requireContext(), deniedList)
+                            XXPermissions.startPermissionActivity(act, deniedList)
                         }
                         // 处理权限请求失败的逻辑
                         XToastUtils.error(R.string.toast_denied)
@@ -608,7 +623,8 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         XToastUtils.error(String.format(getString(R.string.download_certificate_first), downloadPath))
                         return
                     }
-                    MaterialDialog.Builder(requireContext())
+                    activeDialog?.dismiss()
+                    activeDialog = MaterialDialog.Builder(act)
                         .title(getString(R.string.keystore_base64))
                         .content(String.format(getString(R.string.root_directory), downloadPath))
                         .items(fileList)
@@ -625,16 +641,16 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
     }
 
     private fun findSupportedFiles(directoryPath: String): List<String> {
-        val audioFiles = mutableListOf<String>()
+        val certFiles = mutableListOf<String>()
         val directory = File(directoryPath)
 
         if (directory.exists() && directory.isDirectory) {
             directory.listFiles()?.let { files ->
-                files.filter { it.isFile && isSupportedFile(it) }.forEach { audioFiles.add(it.name) }
+                files.filter { it.isFile && isSupportedFile(it) }.forEach { certFiles.add(it.name) }
             }
         }
 
-        return audioFiles
+        return certFiles
     }
 
     private fun isSupportedFile(file: File): Boolean {
@@ -647,13 +663,13 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
     }
 
     private fun convertCertToBase64String(pfxFilePath: String): String {
-        val pfxInputStream = FileInputStream(pfxFilePath)
-        val pfxBytes = pfxInputStream.readBytes()
+        val pfxBytes = FileInputStream(pfxFilePath).use { it.readBytes() }
         return Base64.encode(pfxBytes)
     }
 
     //刷新OpenKeychain签名密钥显示
     private fun updateOpenKeychainSignKeyText() {
+        if (!isAdded) return
         binding?.tvOpenkeychainSignKey?.text = if (openKeychainSignKeyId == 0L) {
             getString(R.string.openkeychain_sign_key_none)
         } else {
@@ -667,20 +683,23 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
      * 用户选择后经 onActivityResult 携带结果Intent重新执行，返回 EXTRA_SIGN_KEY_ID
      */
     private fun pickOpenKeychainSignKey(data: Intent = Intent().apply { action = OpenPgpApi.ACTION_GET_SIGN_KEY_ID }) {
-        if (!OpenKeychainHelper.isProviderInstalled(requireContext())) {
+        val ctx = context ?: return
+        if (!OpenKeychainHelper.isProviderInstalled(ctx)) {
             XToastUtils.error(R.string.openkeychain_not_installed)
             return
         }
+        val appContext = ctx.applicationContext
         Thread {
             try {
-                if (openKeychainHelper == null) openKeychainHelper = OpenKeychainHelper(requireContext().applicationContext)
-                val result = openKeychainHelper!!.executeApi(data, null, null)
+                val helper = openKeychainHelper ?: OpenKeychainHelper(appContext).also { openKeychainHelper = it }
+                val result = helper.executeApi(data, null, null)
                 when (result.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR)) {
                     OpenPgpApi.RESULT_CODE_SUCCESS -> {
                         val signKeyId = result.getLongExtra(OpenPgpApi.EXTRA_SIGN_KEY_ID, 0L)
                         //以十六进制KeyId作为描述（openpgp-api 10.0 不返回主用户ID）
                         val keyDesc = "0x" + java.lang.Long.toHexString(signKeyId).uppercase()
-                        requireActivity().runOnUiThread {
+                        activity?.takeIf { isAdded }?.runOnUiThread {
+                            if (!isAdded || binding == null) return@runOnUiThread
                             openKeychainSignKeyId = signKeyId
                             openKeychainSignKeyDesc = keyDesc
                             updateOpenKeychainSignKeyText()
@@ -690,7 +709,8 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                     OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED -> {
                         val pi: PendingIntent? = result.getParcelableExtra(OpenPgpApi.RESULT_INTENT)
                         if (pi != null) {
-                            requireActivity().runOnUiThread {
+                            activity?.takeIf { isAdded }?.runOnUiThread {
+                                if (!isAdded || binding == null) return@runOnUiThread
                                 try {
                                     startIntentSenderForResult(pi.intentSender, REQUEST_CODE_OPENKEYCHAIN_SIGN_KEY, null, 0, 0, 0, null)
                                 } catch (e: Exception) {
@@ -703,7 +723,8 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
 
                     else -> {
                         val error: OpenPgpError? = result.getParcelableExtra(OpenPgpApi.RESULT_ERROR)
-                        requireActivity().runOnUiThread {
+                        activity?.takeIf { isAdded }?.runOnUiThread {
+                            if (!isAdded) return@runOnUiThread
                             XToastUtils.error(String.format(getString(R.string.openkeychain_check_failed), error?.message ?: "unknown error"))
                         }
                     }
@@ -711,7 +732,8 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
             } catch (e: Exception) {
                 e.printStackTrace()
                 Log.e(TAG, "pickOpenKeychainSignKey error: $e")
-                requireActivity().runOnUiThread {
+                activity?.takeIf { isAdded }?.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
                     XToastUtils.error(String.format(getString(R.string.openkeychain_check_failed), e.message))
                 }
             }
@@ -729,7 +751,12 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
     }
 
     override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
+        disposables.clear()
+        activeDialog?.dismiss()
+        activeDialog = null
+        recipientItemMap.clear()
+        mCountDownHelper?.recycle()
+        mCountDownHelper = null
         openKeychainHelper?.unbind()
         openKeychainHelper = null
         super.onDestroyView()

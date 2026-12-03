@@ -67,6 +67,9 @@ class RootKeepAliveManager(
     @Volatile
     private var lastApplyReport: RootApplyReport? = null
 
+    @Volatile
+    private var lastApplyVerifiedLive: Boolean = false
+
     fun hasSuBinaryHint(): Boolean = shellExecutor.hasSuBinaryHint()
 
     suspend fun checkRootAccess(
@@ -142,6 +145,7 @@ class RootKeepAliveManager(
                 val cached = lastApplyReport
                 if (!force &&
                     !alsoStartForegroundService &&
+                    (!verifyLiveStatus || lastApplyVerifiedLive) &&
                     cached != null &&
                     cached.rootGranted &&
                     lastAppliedConfig == config &&
@@ -197,7 +201,7 @@ class RootKeepAliveManager(
         return applyIfEnabled(
             env = buildEnvironment(appContext),
             config = config,
-            force = true,
+            force = false,
             alsoStartForegroundService = !normalStartSucceeded,
             verifyLiveStatus = false
         )
@@ -245,6 +249,7 @@ class RootKeepAliveManager(
             lastAppliedConfig = null
             lastAppliedAtMs = 0L
             lastApplyReport = null
+            lastApplyVerifiedLive = false
 
             val map = RootKeepAliveCommands.parseSentinelMap(result.stdout)
             val stopped = result.isSuccess && map[RootKeepAliveCommands.SENTINEL_APPLY_WD_STOP] == "1"
@@ -435,6 +440,7 @@ class RootKeepAliveManager(
         lastAppliedConfig = config
         lastAppliedAtMs = timeProvider()
         lastApplyReport = report
+        lastApplyVerifiedLive = verifyLiveStatus
         logger(
             'I',
             TAG,
@@ -486,12 +492,12 @@ class RootKeepAliveManager(
         val target = File(workDir, RootKeepAliveConstants.WATCHDOG_SCRIPT_NAME)
         val temp = File(workDir, "${RootKeepAliveConstants.WATCHDOG_SCRIPT_NAME}.tmp.${pidProvider()}")
         temp.writeText(scriptContent, Charsets.UTF_8)
-        temp.setReadable(true, false)
+        temp.setReadable(true, true)
         if (!temp.renameTo(target)) {
             target.writeText(scriptContent, Charsets.UTF_8)
             temp.delete()
         }
-        target.setReadable(true, false)
+        target.setReadable(true, true)
         return target
     }
 

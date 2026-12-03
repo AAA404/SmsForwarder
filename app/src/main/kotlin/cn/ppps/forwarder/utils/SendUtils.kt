@@ -51,7 +51,7 @@ object SendUtils {
     //重新匹配规则并发送消息
     fun rematchSendMsg(item: MsgAndLogs) {
         val msgInfo = MsgInfo(item.msg.type, item.msg.from, item.msg.content, item.msg.time, item.msg.simInfo, item.msg.simSlot, item.msg.subId, item.msg.callType)
-        Log.d(TAG, "msgInfo = $msgInfo")
+        Log.d(TAG, "rematchSendMsg: type=${msgInfo.type}, from=${msgInfo.from}")
 
         SendDispatcher.dispatchMessage(XUtil.getContext(), msgInfo)
     }
@@ -60,22 +60,28 @@ object SendUtils {
     fun retrySendMsg(logId: Long) {
         val context = XUtil.getContext()
         SendDispatcher.dispatchIoTask(context, "retry:$logId") {
-            val item = Core.logs.getOne(logId)
+            val item = runCatching { Core.logs.getOne(logId) }.getOrNull()
+            if (item == null) {
+                Log.w(TAG, "retrySendMsg: logId=$logId not found")
+                return@dispatchIoTask
+            }
             val msgInfo = MsgInfo(item.msg.type, item.msg.from, item.msg.content, item.msg.time, item.msg.simInfo, item.msg.simSlot, item.msg.subId, item.msg.callType)
-            Log.d(TAG, "msgInfo = $msgInfo")
+            Log.d(TAG, "retrySendMsg: logId=$logId, type=${msgInfo.type}, from=${msgInfo.from}")
 
-            var senderIndex = 0
-            for (sender in item.rule.senderList) {
-                if (item.logs.senderId == sender.id) {
-                    Log.d(TAG, "sender = $sender")
-                    senderIndex = item.rule.senderList.indexOf(sender)
-                    break
+            val matchedIndex = item.rule.senderList.indexOfFirst { it.id == item.logs.senderId }
+            val (retryRule, senderIndex) = if (matchedIndex >= 0) {
+                item.rule.copy(senderLogic = SENDER_LOGIC_RETRY) to matchedIndex
+            } else {
+                val originalSender = runCatching { Core.sender.getOne(item.logs.senderId) }.getOrNull()
+                if (originalSender == null) {
+                    Log.w(TAG, "retrySendMsg: original senderId=${item.logs.senderId} no longer exists")
+                    updateLogs(logId, 0, getString(R.string.unknown_sender))
+                    return@dispatchIoTask
                 }
+                item.rule.copy(senderList = listOf(originalSender), senderLogic = SENDER_LOGIC_RETRY) to 0
             }
 
-            val rule = item.rule
-            rule.senderLogic = SENDER_LOGIC_RETRY
-            SendDispatcher.processRetryDirect(context, msgInfo, rule, senderIndex, logId, item.msg.id)
+            SendDispatcher.processRetryDirect(context, msgInfo, retryRule, senderIndex, logId, item.msg.id)
         }
     }
 
@@ -83,6 +89,11 @@ object SendUtils {
     @SuppressLint("SimpleDateFormat")
     fun sendMsgSender(msgInfo: MsgInfo, rule: Rule, senderIndex: Int = 0, logId: Long = 0L, msgId: Long = 0L) {
         try {
+            if (senderIndex !in rule.senderList.indices) {
+                Log.w(TAG, "sendMsgSender: invalid senderIndex=$senderIndex, size=${rule.senderList.size}")
+                updateLogs(logId, 0, getString(R.string.unknown_sender))
+                return
+            }
             val sender = rule.senderList[senderIndex]
             if (sender.status != 1) {
                 Log.d(TAG, "sender = $sender is disabled")

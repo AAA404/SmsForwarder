@@ -15,6 +15,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
@@ -75,6 +76,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
     private var timePicker: TimePickerView? = null
     private var keepAliveStatusJob: Job? = null
     private var detailSheet: BottomSheetDialog? = null
+    private var activeDialog: AlertDialog? = null
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -164,9 +166,18 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         refreshKeepAliveBanner()
     }
 
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) {
+            refreshKeepAliveBanner()
+        }
+    }
+
     override fun onDestroyView() {
         keepAliveStatusJob?.cancel()
         keepAliveStatusJob = null
+        activeDialog?.dismiss()
+        activeDialog = null
         detailSheet?.dismiss()
         detailSheet = null
         timePicker?.dismiss()
@@ -175,7 +186,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
     }
 
     private fun refreshKeepAliveBanner() {
-        val b = binding ?: return
+        if (binding == null) return
         val ctx = context ?: return
         keepAliveStatusJob?.cancel()
 
@@ -279,7 +290,8 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
 
     private fun confirmClearLogs() {
         val hasFilter = hasActiveFilter()
-        MaterialAlertDialogBuilder(requireContext())
+        activeDialog?.dismiss()
+        activeDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.ui_logs_action_clear)
             .setMessage(if (!hasFilter) R.string.delete_type_log_tips else R.string.delete_filter_log_tips)
             .setPositiveButton(R.string.lab_yes) { _, _ ->
@@ -390,6 +402,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         sheet.show()
     }
 
+    @SuppressLint("SetTextI18n")
     private fun buildDeliveryRecordCard(
         ctx: Context,
         logs: LogsDetail,
@@ -548,7 +561,8 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
             append(item.forwardResponse.ifBlank { getString(R.string.ui_logs_response_empty) })
         }
 
-        MaterialAlertDialogBuilder(requireContext())
+        activeDialog?.dismiss()
+        activeDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(item.senderName.ifBlank { getString(R.string.details) })
             .setMessage(detailStr)
             .setPositiveButton(R.string.ui_logs_resend) { _, _ ->
@@ -693,7 +707,8 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
             addView(filterView)
         }
 
-        MaterialAlertDialogBuilder(ctx)
+        activeDialog?.dismiss()
+        activeDialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.ui_logs_filter_title)
             .setView(scrollWrapper)
             .setNeutralButton(R.string.reset) { _, _ ->
@@ -743,6 +758,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
     }
 
     private fun showTimePicker(time: String, title: String, et: EditText) {
+        val ctx = context ?: return
         et.inputType = InputType.TYPE_NULL
         val calendar: Calendar = Calendar.getInstance()
         calendar.time = try {
@@ -750,7 +766,15 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         } catch (_: Exception) {
             Date()
         }
-        timePicker = TimePickerBuilder(context) { date, _ ->
+        val bgColor = ContextCompat.getColor(ctx, R.color.md_surface_container_high)
+        val titleBgColor = ContextCompat.getColor(ctx, R.color.md_surface_container)
+        val onSurface = ContextCompat.getColor(ctx, R.color.md_on_surface)
+        val onSurfaceVariant = ContextCompat.getColor(ctx, R.color.md_on_surface_variant)
+        val primary = ContextCompat.getColor(ctx, R.color.md_primary)
+        val divider = ContextCompat.getColor(ctx, R.color.md_outline_variant)
+
+        timePicker?.dismiss()
+        timePicker = TimePickerBuilder(ctx) { date, _ ->
             et.setText(DateUtils.date2String(date, DateUtils.yyyyMMddHHmmss.get()))
         }
             .setTimeSelectChangeListener { date ->
@@ -758,6 +782,14 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
             }
             .setType(TimePickerType.ALL)
             .setTitleText(title)
+            .setBgColor(bgColor)
+            .setTitleBgColor(titleBgColor)
+            .setTitleColor(onSurface)
+            .setCancelColor(onSurfaceVariant)
+            .setSubmitColor(primary)
+            .setTextColorCenter(onSurface)
+            .setTextColorOut(onSurfaceVariant)
+            .setDividerColor(divider)
             .isDialog(true)
             .setOutSideCancelable(true)
             .setDate(calendar)

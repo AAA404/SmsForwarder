@@ -61,12 +61,24 @@ open class CallReceiver : PhoneStateReceiver() {
         sendCallMsg(context, 3, number)
     }
 
+    private fun isCallTypeEnabled(callType: Int): Boolean {
+        return when (callType) {
+            1 -> SettingUtils.enableCallType1
+            2 -> SettingUtils.enableCallType2
+            3 -> SettingUtils.enableCallType3
+            4 -> SettingUtils.enableCallType4
+            5 -> SettingUtils.enableCallType5
+            6 -> SettingUtils.enableCallType6
+            else -> false
+        }
+    }
+
     //转发通话提醒
     private fun sendNotice(context: Context, callType: Int, phoneNumber: String?) {
         if (TextUtils.isEmpty(phoneNumber)) return
 
         //判断是否开启该类型转发
-        if ((callType == 4 && !SettingUtils.enableCallType4) || (callType == 5 && !SettingUtils.enableCallType5) || (callType == 6 && !SettingUtils.enableCallType6)) {
+        if (!isCallTypeEnabled(callType)) {
             Log.w(TAG, "未开启该类型转发，type=$callType")
             return
         }
@@ -85,8 +97,8 @@ open class CallReceiver : PhoneStateReceiver() {
     private suspend fun buildAndDispatchNotice(appContext: Context, callType: Int, phoneNumber: String?) {
         if (TextUtils.isEmpty(phoneNumber)) return
 
-        //判断是否开启该类型转发
-        if ((callType == 4 && !SettingUtils.enableCallType4) || (callType == 5 && !SettingUtils.enableCallType5) || (callType == 6 && !SettingUtils.enableCallType6)) {
+        //判断是否开启该类型转发（覆盖 1~6 全部类型，避免通话记录降级绕过 1/2/3 开关）
+        if (!isCallTypeEnabled(callType)) {
             Log.w(TAG, "未开启该类型转发，type=$callType")
             return
         }
@@ -105,6 +117,12 @@ open class CallReceiver : PhoneStateReceiver() {
 
     //转发通话记录
     private fun sendCallMsg(context: Context, callType: Int, phoneNumber: String?) {
+        //提前判断 1/2/3 类型开关，关闭时避免无谓占用 WakeLock / goAsync / 1s 延迟
+        if (!isCallTypeEnabled(callType)) {
+            Log.w(TAG, "未开启该类型转发，type=$callType")
+            return
+        }
+
         val appContext = context.applicationContext
         val pendingResult = BroadcastPendingResultGuard.from(this)
         SendDispatcher.dispatchReceiverTask(
@@ -116,9 +134,9 @@ open class CallReceiver : PhoneStateReceiver() {
             delay(1000L)
 
             //获取后一条通话记录
-            Log.d(TAG, "callType = $callType, phoneNumber = $phoneNumber")
+            Log.d(TAG, "callType = $callType")
             val callInfo: CallInfo? = PhoneUtils.getLastCallInfo(callType, phoneNumber)
-            Log.d(TAG, "callInfo = $callInfo")
+            Log.d(TAG, "callInfo found = ${callInfo != null}")
             if (callInfo?.number == null) {
                 Log.w(TAG, "查不到通话记录直接发通知")
                 buildAndDispatchNotice(appContext, callType, phoneNumber)
@@ -126,7 +144,7 @@ open class CallReceiver : PhoneStateReceiver() {
             }
 
             //判断是否开启该类型转发
-            if ((callInfo.type == 1 && !SettingUtils.enableCallType1) || (callInfo.type == 2 && !SettingUtils.enableCallType2) || (callInfo.type == 3 && !SettingUtils.enableCallType3)) {
+            if (!isCallTypeEnabled(callInfo.type)) {
                 Log.w(TAG, "未开启该类型转发，type=" + callInfo.type)
                 return@dispatchReceiverTask
             }

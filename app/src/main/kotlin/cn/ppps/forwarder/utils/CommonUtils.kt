@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.service.notification.NotificationListenerService
 import android.text.TextUtils
 import android.util.TypedValue
 import android.widget.EditText
@@ -161,15 +162,38 @@ class CommonUtils private constructor() {
             return packageNames.contains(context.packageName)
         }
 
-        //开关通知监听服务
+        //重绑通知监听服务（Android N+ 使用官方 requestRebind，避免 DISABLED->ENABLED 切换在杀进程间隙导致组件永久禁用）
         fun toggleNotificationListenerService(context: Context) {
-            val pm = context.packageManager
-            pm.setComponentEnabledSetting(
-                ComponentName(context.applicationContext, NotificationService::class.java), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP
-            )
-            pm.setComponentEnabledSetting(
-                ComponentName(context.applicationContext, NotificationService::class.java), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP
-            )
+            val appContext = context.applicationContext
+            val componentName = ComponentName(appContext, NotificationService::class.java)
+            val pm = appContext.packageManager
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    if (pm.getComponentEnabledSetting(componentName) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                        pm.setComponentEnabledSetting(
+                            componentName,
+                            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                            PackageManager.DONT_KILL_APP
+                        )
+                    }
+                    if (isNotificationListenerServiceEnabled(appContext)) {
+                        NotificationListenerService.requestRebind(componentName)
+                    }
+                } else {
+                    pm.setComponentEnabledSetting(
+                        componentName,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                    pm.setComponentEnabledSetting(
+                        componentName,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w("CommonUtils", "toggleNotificationListenerService failed: ${e.message}")
+            }
         }
 
         //获取本机IP地址

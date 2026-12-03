@@ -6,12 +6,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class TemplatePresetsTest {
 
     @Test
     fun msgInfo_regexTagBugFix_combinesStandardAndRegexTagsInSameTemplate() {
-        val (msgInfo, ctx) = TemplatePresets.buildSample(SampleType.SMS_OTP)
+        val (msgInfo, ctx) = TemplatePresets.buildSample(SampleType.SMS_OTP, locale = Locale.CHINA)
 
         // Combining plain {{MSG}} AND {{MSG###...===...}} on the same base tag must preserve BOTH
         val template = "码={{MSG###.*?(\\d{6}).*===$1}}\n全文={{MSG}}"
@@ -72,7 +73,7 @@ class TemplatePresetsTest {
 
     @Test
     fun smartTags_smsKnownAndUnknownContact_andBlankDeviceName() {
-        val (smsOtp, baseCtx) = TemplatePresets.buildSample(SampleType.SMS_OTP)
+        val (smsOtp, baseCtx) = TemplatePresets.buildSample(SampleType.SMS_OTP, locale = Locale.CHINA)
 
         // Unknown contact falls back cleanly to phone number (never "未知号码")
         assertEquals("106980001234", smsOtp.replaceTemplate("{{SENDER_DISPLAY}}", renderContext = baseCtx))
@@ -96,7 +97,7 @@ class TemplatePresetsTest {
 
     @Test
     fun smartTags_callMissedKnownAndUnknownContact() {
-        val (callMsg, baseCtx) = TemplatePresets.buildSample(SampleType.MISSED_CALL)
+        val (callMsg, baseCtx) = TemplatePresets.buildSample(SampleType.MISSED_CALL, locale = Locale.CHINA)
 
         assertEquals("未接来电 · 张伟", callMsg.replaceTemplate("{{SENDER_DISPLAY}}", renderContext = baseCtx))
         assertEquals("通话", callMsg.replaceTemplate("{{TYPE_LABEL}}", renderContext = baseCtx))
@@ -110,7 +111,7 @@ class TemplatePresetsTest {
 
     @Test
     fun smartTags_appNotification_withDedupAndMissingAppName() {
-        val (appMsg, baseCtx) = TemplatePresets.buildSample(SampleType.APP_WECHAT)
+        val (appMsg, baseCtx) = TemplatePresets.buildSample(SampleType.APP_WECHAT, locale = Locale.CHINA)
 
         assertEquals("微信 · 李明", appMsg.replaceTemplate("{{SENDER_DISPLAY}}", renderContext = baseCtx))
         assertEquals("备用机 · 09:41", appMsg.replaceTemplate("{{SOURCE_META}}", renderContext = baseCtx))
@@ -131,7 +132,7 @@ class TemplatePresetsTest {
 
     @Test
     fun getTitleForSend_precedenceAndUseGlobalFallbackFlag() {
-        val (appMsg, baseCtx) = TemplatePresets.buildSample(SampleType.APP_WECHAT)
+        val (appMsg, baseCtx) = TemplatePresets.buildSample(SampleType.APP_WECHAT, locale = Locale.CHINA)
         val enabledGlobalCtx = baseCtx.copy(
             globalTemplateEnabled = { true },
             globalTitleTemplate = { "{{SENDER_DISPLAY}}" }
@@ -245,7 +246,7 @@ class TemplatePresetsTest {
         val ops = TemplatePresets.findById(TemplatePresets.PRESET_OPS_DETAIL)!!
 
         // Sample 1: SMS OTP
-        val smsMinimal = TemplatePresets.renderPreview(minimal, SampleType.SMS_OTP)
+        val smsMinimal = TemplatePresets.renderPreview(minimal, SampleType.SMS_OTP, locale = Locale.CHINA)
         assertEquals("106980001234", smsMinimal.title)
         assertEquals("649208", smsMinimal.verifyCode)
         assertEquals(
@@ -253,7 +254,7 @@ class TemplatePresetsTest {
             smsMinimal.body
         )
 
-        val smsOtpFirst = TemplatePresets.renderPreview(otpFirst, SampleType.SMS_OTP)
+        val smsOtpFirst = TemplatePresets.renderPreview(otpFirst, SampleType.SMS_OTP, locale = Locale.CHINA)
         assertEquals("验证码 649208 · 106980001234", smsOtpFirst.title)
         assertEquals(
             "【招商银行】您尾号8821储蓄卡验证码为 649208，5分钟内有效，请勿泄露。\n09:41 · 备用机",
@@ -261,22 +262,22 @@ class TemplatePresetsTest {
         )
 
         // Sample 2: Missed Call
-        val callMinimal = TemplatePresets.renderPreview(minimal, SampleType.MISSED_CALL)
+        val callMinimal = TemplatePresets.renderPreview(minimal, SampleType.MISSED_CALL, locale = Locale.CHINA)
         assertEquals("未接来电 · 张伟", callMinimal.title)
         assertEquals("", callMinimal.verifyCode)
         assertEquals("联系人：张伟 · 13800138000 (广东深圳)\nSIM1_移动 · 备用机 · 09:41", callMinimal.body)
 
         // Sample 3: App WeChat
-        val appMinimal = TemplatePresets.renderPreview(minimal, SampleType.APP_WECHAT)
+        val appMinimal = TemplatePresets.renderPreview(minimal, SampleType.APP_WECHAT, locale = Locale.CHINA)
         assertEquals("微信 · 李明", appMinimal.title)
         assertEquals("晚上7点老地方见，别忘了带充电器\n备用机 · 09:41", appMinimal.body)
 
         // Structured & Ops sanity
-        val appStructured = TemplatePresets.renderPreview(structured, SampleType.APP_WECHAT)
+        val appStructured = TemplatePresets.renderPreview(structured, SampleType.APP_WECHAT, locale = Locale.CHINA)
         assertEquals("[通知] 微信 · 李明", appStructured.title)
         assertTrue(appStructured.body.contains("──────────"))
 
-        val smsOps = TemplatePresets.renderPreview(ops, SampleType.SMS_OTP)
+        val smsOps = TemplatePresets.renderPreview(ops, SampleType.SMS_OTP, locale = Locale.CHINA)
         assertEquals("[备用机] 短信 · 106980001234", smsOps.title)
         assertTrue(smsOps.body.contains("来源：106980001234"))
         assertFalse("Identical sender/from must not duplicate", smsOps.body.contains("106980001234 · 106980001234"))
@@ -285,16 +286,56 @@ class TemplatePresetsTest {
         // Blank device name must produce zero dangling separators or empty [] across ALL presets & samples
         for (preset in listOf(minimal, otpFirst, structured, ops)) {
             for (sample in SampleType.values()) {
-                val preview = TemplatePresets.renderPreview(preset, sample, deviceNameOverride = "")
-                assertFalse("Dangling [] in title (${preset.id}/$sample): ${preview.title}", preview.title.startsWith("[]"))
-                assertFalse("Trailing · in title (${preset.id}/$sample): ${preview.title}", preview.title.endsWith("·"))
-                assertFalse("Double · in body (${preset.id}/$sample): ${preview.body}", preview.body.contains("·  ·") || preview.body.contains("· ·"))
-                for (line in preview.body.split("\n")) {
-                    assertFalse("Trailing · in line (${preset.id}/$sample): '$line'", line.trimEnd().endsWith("·"))
-                    assertFalse("Leading · in line (${preset.id}/$sample): '$line'", line.trimStart().startsWith("·"))
+                for (loc in listOf(Locale.CHINA, Locale.ENGLISH)) {
+                    val preview = TemplatePresets.renderPreview(preset, sample, deviceNameOverride = "", locale = loc)
+                    assertFalse("Dangling [] in title (${preset.id}/$sample/$loc): ${preview.title}", preview.title.startsWith("[]"))
+                    assertFalse("Trailing · in title (${preset.id}/$sample/$loc): ${preview.title}", preview.title.endsWith("·"))
+                    assertFalse("Double · in body (${preset.id}/$sample/$loc): ${preview.body}", preview.body.contains("·  ·") || preview.body.contains("· ·"))
+                    for (line in preview.body.split("\n")) {
+                        assertFalse("Trailing · in line (${preset.id}/$sample/$loc): '$line'", line.trimEnd().endsWith("·"))
+                        assertFalse("Leading · in line (${preset.id}/$sample/$loc): '$line'", line.trimStart().startsWith("·"))
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    fun renderPreview_englishLocale_usesEnglishFixturesAndLabels() {
+        val otpFirst = TemplatePresets.findById(TemplatePresets.PRESET_OTP_FIRST)!!
+        val structured = TemplatePresets.findById(TemplatePresets.PRESET_STRUCTURED_CARD)!!
+        val ops = TemplatePresets.findById(TemplatePresets.PRESET_OPS_DETAIL)!!
+
+        val smsOtpEn = TemplatePresets.renderPreview(otpFirst, SampleType.SMS_OTP, locale = Locale.ENGLISH)
+        assertEquals("Code 649208 · 106980001234", smsOtpEn.title)
+        assertEquals("649208", smsOtpEn.verifyCode)
+        assertTrue(smsOtpEn.body.contains("Chase Bank"))
+        assertTrue(smsOtpEn.body.contains("09:41 · Backup Phone"))
+
+        val structuredEn = TemplatePresets.renderPreview(structured, SampleType.APP_WECHAT, locale = Locale.ENGLISH)
+        assertEquals("[App] WeChat · Liam", structuredEn.title)
+        assertTrue(structuredEn.body.contains("Source: WeChat · Liam"))
+        assertTrue(structuredEn.body.contains("Time: "))
+        assertTrue(structuredEn.body.contains("Info: Backup Phone · 09:41"))
+        assertFalse("English structured preview must not contain Chinese labels", structuredEn.body.contains("来源："))
+
+        val opsEn = TemplatePresets.renderPreview(ops, SampleType.MISSED_CALL, locale = Locale.ENGLISH)
+        assertEquals("[Backup Phone] Call · Missed Call · Alex Chen", opsEn.title)
+        assertTrue(opsEn.body.contains("Status: Backup Phone · 86% - Charging · WIFI"))
+
+        // English preset body must still be detected by detectPresetId
+        assertEquals(
+            TemplatePresets.PRESET_STRUCTURED_CARD,
+            TemplatePresets.detectPresetId(
+                enableSmsTemplate = true,
+                titleTemplate = structured.titleTemplate,
+                bodyTemplate = structured.bodyTemplateForLocale(Locale.ENGLISH)
+            )
+        )
+        assertTrue(
+            TemplatePresets.getRuleBodyTemplate(TemplatePresets.PRESET_STRUCTURED_CARD, "sms", Locale.ENGLISH)
+                .contains("Source:")
+        )
     }
 
     @Test

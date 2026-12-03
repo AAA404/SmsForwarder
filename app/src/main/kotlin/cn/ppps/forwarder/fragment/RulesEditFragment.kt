@@ -11,6 +11,7 @@ import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.RadioGroup
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Observer
@@ -81,6 +82,7 @@ import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.workers.LoadAppListWorker
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.hjq.language.MultiLanguages
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
@@ -90,6 +92,7 @@ import com.xuexiang.xrouter.utils.TextUtils
 import com.xuexiang.xui.widget.actionbar.TitleBar
 import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
 import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
+import com.xuexiang.xui.widget.picker.widget.OptionsPickerView
 import com.xuexiang.xui.widget.picker.widget.builder.OptionsPickerBuilder
 import com.xuexiang.xui.widget.picker.widget.listener.OnOptionsSelectListener
 import com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
@@ -97,10 +100,12 @@ import com.xuexiang.xutil.XUtil
 import com.xuexiang.xutil.resource.ResUtils.getDrawable
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
+import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 
 @Page(name = "转发规则·编辑器")
 @Suppress("PrivatePropertyName")
@@ -137,10 +142,17 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
     // 已安装App信息列表
     private val appListSpinnerList = ArrayList<AppListAdapterItem>()
     private lateinit var appListSpinnerAdapter: AppListSpinnerAdapter<*>
+    private var hasEnqueuedAppListLoad = false
     private val appListObserver = Observer { it: String ->
         Log.d(TAG, "EVENT_LOAD_APP_LIST: $it")
-        initAppSpinner()
+        initAppSpinner(allowEnqueue = false)
     }
+
+    // 生命周期清理引用
+    private val disposables = CompositeDisposable()
+    private var silentPeriodPicker: OptionsPickerView<Any>? = null
+    private var deleteDialog: AlertDialog? = null
+    private var testDialog: MaterialDialog? = null
 
     @JvmField
     @AutoWired(name = KEY_RULE_ID)
@@ -181,8 +193,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 b.rbCallType.visibility = View.GONE
                 b.rbContent.visibility = View.GONE
                 b.tvMuRuleTips.setText(R.string.mu_rule_app_tips)
-                initAppSpinner()
-                LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).observeStickyForever(appListObserver)
+                initAppSpinner(allowEnqueue = true)
             }
 
             "call" -> {
@@ -267,10 +278,21 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 }
             }
         })
+
+        if (ruleType == "app") {
+            LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java)
+                .observe(viewLifecycleOwner, appListObserver)
+        }
     }
 
     override fun onDestroyView() {
-        LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).removeObserver(appListObserver)
+        disposables.clear()
+        silentPeriodPicker?.dismiss()
+        silentPeriodPicker = null
+        deleteDialog?.dismiss()
+        deleteDialog = null
+        testDialog?.dismiss()
+        testDialog = null
         super.onDestroyView()
     }
 
@@ -316,9 +338,13 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         }
     }
 
+    private fun getCurrentAppLocale(): Locale =
+        MultiLanguages.getAppLanguage(App.context) ?: Locale.getDefault()
+
     private fun setupTemplateSection() {
         val b = binding ?: return
         val ctx = requireContext()
+        val appLocale = getCurrentAppLocale()
 
         // Global template hint when rule override is OFF
         val detectedGlobalId = TemplatePresets.detectPresetId(
@@ -326,8 +352,8 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             SettingUtils.titleTemplate,
             SettingUtils.smsTemplate
         )
-        val globalPresetName = TemplatePresets.findById(detectedGlobalId)?.displayName()
-            ?: TemplatePresets.defaultPreset().displayName()
+        val globalPresetName = TemplatePresets.findById(detectedGlobalId)?.displayName(appLocale)
+            ?: TemplatePresets.defaultPreset().displayName(appLocale)
         b.tvGlobalTemplateHint.text = getString(R.string.ui_rules_template_follow_global, globalPresetName)
 
         // Populate quick preset chips
@@ -338,7 +364,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             val chip = Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
                 id = View.generateViewId()
                 isCheckable = true
-                text = preset.displayName()
+                text = preset.displayName(appLocale)
                 setChipBackgroundColorResource(R.color.selector_chip_bg)
                 setTextColor(androidx.core.content.ContextCompat.getColorStateList(ctx, R.color.selector_chip_text))
                 setChipStrokeColorResource(R.color.selector_chip_stroke)
@@ -354,7 +380,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             if (isSyncingPresetChip) return@setOnCheckedStateChangeListener
             val chipId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             val presetId = presetChipMap[chipId] ?: return@setOnCheckedStateChangeListener
-            val templateBody = TemplatePresets.getRuleBodyTemplate(presetId, ruleType)
+            val templateBody = TemplatePresets.getRuleBodyTemplate(presetId, ruleType, getCurrentAppLocale())
             if (templateBody.isNotEmpty()) {
                 isSyncingPresetChip = true
                 b.etSmsTemplate.setText(templateBody)
@@ -374,7 +400,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         for (tagItem in TemplatePresets.getTagsForScene(scene)) {
             val chip = Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
                 isCheckable = false
-                text = tagItem.displayLabel()
+                text = tagItem.displayLabel(appLocale)
                 setChipBackgroundColorResource(R.color.md_surface_container_low)
                 setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.md_on_surface))
                 setChipStrokeColorResource(R.color.md_outline_variant)
@@ -395,8 +421,11 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         val b = binding ?: return
         if (isSyncingPresetChip) return
         val currentText = b.etSmsTemplate.text?.toString()?.replace("\r\n", "\n")?.trim().orEmpty()
+        val appLocale = getCurrentAppLocale()
         val matchedChipId = presetChipMap.entries.firstOrNull { (_, presetId) ->
-            TemplatePresets.getRuleBodyTemplate(presetId, ruleType).replace("\r\n", "\n").trim() == currentText
+            TemplatePresets.getRuleBodyTemplate(presetId, ruleType, appLocale).replace("\r\n", "\n").trim() == currentText ||
+                TemplatePresets.getRuleBodyTemplate(presetId, ruleType, Locale.CHINA).replace("\r\n", "\n").trim() == currentText ||
+                TemplatePresets.getRuleBodyTemplate(presetId, ruleType, Locale.ENGLISH).replace("\r\n", "\n").trim() == currentText
         }?.key
 
         isSyncingPresetChip = true
@@ -421,6 +450,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
     private fun updateLiveTemplatePreview() {
         val b = binding ?: return
+        val appLocale = getCurrentAppLocale()
         val sampleType = when (ruleType) {
             "call" -> SampleType.MISSED_CALL
             "app" -> SampleType.APP_WECHAT
@@ -437,7 +467,8 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             bodyTemplate = bodyTemplate,
             sampleType = sampleType,
             deviceNameOverride = deviceOverride,
-            ruleTitle = b.etTitle.text?.toString()?.trim().orEmpty()
+            ruleTitle = b.etTitle.text?.toString()?.trim().orEmpty(),
+            locale = appLocale
         )
         b.tvPreviewTitle.text = preview.title
         b.tvPreviewBody.text = preview.body
@@ -463,7 +494,8 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                     if (b.etSmsTemplate.text.isNullOrBlank()) {
                         val defaultBody = TemplatePresets.getRuleBodyTemplate(
                             TemplatePresets.PRESET_MINIMAL_BARK,
-                            ruleType
+                            ruleType,
+                            getCurrentAppLocale()
                         )
                         b.etSmsTemplate.setText(defaultBody)
                     }
@@ -485,14 +517,31 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         try {
             when (v.id) {
                 R.id.btn_silent_period -> {
-                    OptionsPickerBuilder(context, OnOptionsSelectListener { _: View?, options1: Int, options2: Int, _: Int ->
+                    val ctx = context ?: return
+                    val bgColor = ContextCompat.getColor(ctx, R.color.md_surface_container_high)
+                    val titleBgColor = ContextCompat.getColor(ctx, R.color.md_surface_container)
+                    val onSurface = ContextCompat.getColor(ctx, R.color.md_on_surface)
+                    val onSurfaceVariant = ContextCompat.getColor(ctx, R.color.md_on_surface_variant)
+                    val primary = ContextCompat.getColor(ctx, R.color.md_primary)
+                    val divider = ContextCompat.getColor(ctx, R.color.md_outline_variant)
+
+                    silentPeriodPicker?.dismiss()
+                    silentPeriodPicker = OptionsPickerBuilder(ctx, OnOptionsSelectListener { _: View?, options1: Int, options2: Int, _: Int ->
                         silentPeriodStart = options1
                         silentPeriodEnd = options2
                         val txt = mTimeOption[options1] + " ~ " + mTimeOption[options2]
-                        binding!!.tvSilentPeriod.text = txt
+                        binding?.tvSilentPeriod?.text = txt
                         XToastUtils.toast(txt)
                         return@OnOptionsSelectListener false
                     }).setTitleText(getString(R.string.select_time_period))
+                        .setBgColor(bgColor)
+                        .setTitleBgColor(titleBgColor)
+                        .setTitleColor(onSurface)
+                        .setCancelColor(onSurfaceVariant)
+                        .setSubmitColor(primary)
+                        .setTextColorCenter(onSurface)
+                        .setTextColorOut(onSurfaceVariant)
+                        .setDividerColor(divider)
                         .setSelectOptions(silentPeriodStart, silentPeriodEnd)
                         .build<Any>().also {
                             it.setNPicker(mTimeOption, mTimeOption)
@@ -512,7 +561,8 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                         return
                     }
 
-                    MaterialAlertDialogBuilder(requireContext())
+                    deleteDialog?.dismiss()
+                    deleteDialog = MaterialAlertDialogBuilder(requireContext())
                         .setTitle(R.string.delete_rule_title)
                         .setMessage(R.string.delete_rule_tips)
                         .setPositiveButton(R.string.lab_yes) { _, _ ->
@@ -601,6 +651,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
             override fun onDragFinished() {
                 senderListSelected = senderRecyclerAdapter.itemList
+                senderId = senderListSelected.firstOrNull()?.id ?: 0L
                 Log.d(TAG, "onDragFinished: $senderListSelected")
             }
         })
@@ -615,7 +666,9 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
     private fun getSenderList() {
         Core.sender.getAll().subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
             .subscribe(object : SingleObserver<List<Sender>> {
-                override fun onSubscribe(d: Disposable) {}
+                override fun onSubscribe(d: Disposable) {
+                    disposables.add(d)
+                }
 
                 override fun onError(e: Throwable) {
                     e.printStackTrace()
@@ -655,15 +708,19 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             })
     }
 
-    private fun initAppSpinner() {
+    private fun initAppSpinner(allowEnqueue: Boolean = false) {
+        if (!isAdded) return
         val b = binding ?: return
         if (ruleType != "app") return
         if (!SettingUtils.enableLoadUserAppList && !SettingUtils.enableLoadSystemAppList) return
 
         if (App.UserAppList.isEmpty() && App.SystemAppList.isEmpty()) {
-            XToastUtils.info(getString(R.string.loading_app_list))
-            val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
-            WorkManager.getInstance(XUtil.getContext()).enqueue(request)
+            if (allowEnqueue && !hasEnqueuedAppListLoad) {
+                hasEnqueuedAppListLoad = true
+                XToastUtils.info(getString(R.string.loading_app_list))
+                val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
+                WorkManager.getInstance(XUtil.getContext()).enqueue(request)
+            }
             return
         }
 
@@ -696,13 +753,15 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 XToastUtils.error(e.message.toString())
             }
         }
-        b.layoutAppList.visibility = View.VISIBLE
+        b.layoutAppList.visibility = if (b.cgFiled.checkedChipId == R.id.rb_inform_content) View.GONE else View.VISIBLE
     }
 
     private fun initForm() {
         Core.rule.get(ruleId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
             .subscribe(object : SingleObserver<Rule> {
-                override fun onSubscribe(d: Disposable) {}
+                override fun onSubscribe(d: Disposable) {
+                    disposables.add(d)
+                }
 
                 override fun onError(e: Throwable) {
                     e.printStackTrace()
@@ -826,7 +885,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             throw Exception(getString(R.string.invalid_match_value))
         }
         if (FILED_MULTI_MATCH == filed) {
-            value = value.replace("\r", "").replace("\n+", "\n")
+            value = value.replace("\r", "").replace(Regex("\\n+"), "\n")
             val lineError = checkMultiMatch(value)
             if (lineError > 0) {
                 throw Exception(String.format(getString(R.string.invalid_multi_match), lineError))
@@ -981,7 +1040,8 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             spCallType.selectedIndex = callTypeIndexTest
         }
 
-        MaterialDialog.Builder(requireContext())
+        testDialog?.dismiss()
+        testDialog = MaterialDialog.Builder(requireContext())
             .iconRes(android.R.drawable.ic_dialog_email)
             .title(R.string.rule_tester)
             .customView(dialogTest, true)

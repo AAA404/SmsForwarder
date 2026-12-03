@@ -51,85 +51,89 @@ class EmailUtils {
                 msgInfo.getContentForSend(SettingUtils.smsTemplate)
             }
 
-            //常用邮箱类型的转换
+            //常用邮箱类型的转换（不原地修改 setting，避免重复调用叠加后缀）
+            var host = setting.host
+            var port = setting.port
+            var openSSL = setting.ssl
+            var startTls = setting.startTls
+            var fromEmail = setting.fromEmail
             when (setting.mailType) {
                 "@qq.com", "@foxmail.com" -> {
-                    setting.host = "smtp.qq.com"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.qq.com"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@exmail.qq.com" -> {
-                    setting.host = "smtp.exmail.qq.com"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.exmail.qq.com"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@gmail.com" -> {
-                    setting.host = "smtp.gmail.com"
-                    setting.port = "465"
-                    setting.ssl = true
-                    //setting.startTls = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.gmail.com"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@yeah.net" -> {
-                    setting.host = "smtp.yeah.net"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.yeah.net"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@163.com" -> {
-                    setting.host = "smtp.163.com"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.163.com"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@126.com" -> {
-                    setting.host = "smtp.126.com"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.126.com"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@sina.com" -> {
-                    setting.host = "smtp.sina.com"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.sina.com"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@sina.cn" -> {
-                    setting.host = "smtp.sina.cn"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.sina.cn"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@139.com" -> {
-                    setting.host = "smtp.139.com"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.139.com"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@189.cn" -> {
-                    setting.host = "smtp.189.cn"
-                    setting.port = "465"
-                    setting.ssl = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.189.cn"
+                    port = "465"
+                    openSSL = true
+                    fromEmail += setting.mailType
                 }
 
                 "@icloud.com" -> {
-                    setting.host = "smtp.mail.me.com"
-                    setting.port = "587"
-                    setting.ssl = false
-                    setting.startTls = true
-                    setting.fromEmail += setting.mailType
+                    host = "smtp.mail.me.com"
+                    port = "587"
+                    openSSL = false
+                    startTls = true
+                    fromEmail += setting.mailType
                 }
 
                 else -> {}
@@ -139,29 +143,43 @@ class EmailUtils {
                 val job = launch(Dispatchers.IO) {
                     try {
                         // 设置邮件参数
-                        val host = setting.host
-                        val port = setting.port
-                        val from = setting.fromEmail
+                        val from = fromEmail
                         val password = setting.pwd
-                        val fromAlias = setting.fromEmailAlias.ifEmpty {
-                            setting.fromEmail
-                        }
+                        val fromAlias = setting.fromEmailAlias.ifEmpty { from }
                         val nickname = msgInfo.getTitleForSend(
                             setting.nickname,
                             "",
                             rule?.title ?: "",
                             useGlobalFallback = false
                         )
-                        setting.recipients.ifEmpty {
+                        val recipientsMap = LinkedHashMap<String, Pair<String, String>>()
+                        if (setting.recipients.isNotEmpty()) {
+                            setting.recipients.forEach { (email, cert) ->
+                                val trimmedEmail = email.trim()
+                                if (trimmedEmail.isNotEmpty()) {
+                                    recipientsMap[trimmedEmail] = cert
+                                }
+                            }
+                        } else {
                             //兼容旧的设置
-                            val emails = setting.toEmail.replace("[,，;；]".toRegex(), ",").trim(',').split(',')
+                            val emails = setting.toEmail
+                                .replace("[,，;；]".toRegex(), ",")
+                                .trim(',')
+                                .split(',')
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
                             emails.forEach {
-                                setting.recipients[it] = Pair("", "")
+                                recipientsMap[it] = Pair("", "")
                             }
                         }
-                        val content = message.replace("\n", "<br>")
-                        val openSSL = setting.ssl
-                        val startTls = setting.startTls
+                        if (recipientsMap.isEmpty()) {
+                            SendUtils.updateLogs(logId, 0, "No valid email recipients configured")
+                            SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
+                            return@launch
+                        }
+
+                        val content = formatHtmlBody(message)
+                        val smtpTimeoutMs = SettingUtils.requestTimeout.coerceAtLeast(5) * 1000
 
                         //发件人S/MIME私钥（用于签名）
                         var signingPrivateKey: PrivateKey? = null
@@ -178,38 +196,26 @@ class EmailUtils {
                                     val decodedBytes = Base64.decode(setting.keystore)
                                     ByteArrayInputStream(decodedBytes)
                                 }
-                                when (setting.encryptionProtocol) {
-                                    "S/MIME" -> {
-                                        val keystorePassword = setting.password
-                                        val keyStore = KeyStore.getInstance("PKCS12")
-                                        keyStore.load(keystoreStream, keystorePassword.toCharArray())
-                                        val privateKeyAlias = keyStore.aliases().toList().first { keyStore.isKeyEntry(it) }
-                                        signingPrivateKey = keyStore.getKey(privateKeyAlias, keystorePassword.toCharArray()) as PrivateKey
-                                        signingCertificate = keyStore.getCertificate(privateKeyAlias) as X509Certificate
-                                    }
+                                keystoreStream.use { stream ->
+                                    when (setting.encryptionProtocol) {
+                                        "S/MIME" -> {
+                                            val keystorePassword = setting.password
+                                            val keyStore = KeyStore.getInstance("PKCS12")
+                                            keyStore.load(stream, keystorePassword.toCharArray())
+                                            val privateKeyAlias = keyStore.aliases().toList().first { keyStore.isKeyEntry(it) }
+                                            signingPrivateKey = keyStore.getKey(privateKeyAlias, keystorePassword.toCharArray()) as PrivateKey
+                                            signingCertificate = keyStore.getCertificate(privateKeyAlias) as X509Certificate
+                                        }
 
-                                    "OpenPGP" -> {
-                                        senderPGPSecretKeyRing = PGPainless.readKeyRing().secretKeyRing(keystoreStream)
-                                        senderPGPSecretKeyPassword = setting.password
+                                        "OpenPGP" -> {
+                                            senderPGPSecretKeyRing = PGPainless.readKeyRing().secretKeyRing(stream)
+                                            senderPGPSecretKeyPassword = setting.password
+                                        }
                                     }
                                 }
                             } catch (e: Exception) {
                                 e.printStackTrace()
-                                Log.w(TAG, "Failed to load keystore: ${e.message}")
-                            }
-                        }
-
-                        // 发送结果监听器
-                        val listener = object : EmailSender.EmailTaskListener {
-                            override fun onEmailSent(success: Boolean, message: String) {
-                                if (success) {
-                                    SendUtils.updateLogs(logId, 2, getString(R.string.request_succeeded) + ": " + message)
-                                    SendUtils.senderLogic(2, msgInfo, rule, senderIndex, msgId)
-                                } else {
-                                    val status = 0
-                                    SendUtils.updateLogs(logId, status, message)
-                                    SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
-                                }
+                                Log.w(TAG, "Failed to load sender keystore: ${e.message}")
                             }
                         }
 
@@ -217,33 +223,31 @@ class EmailUtils {
                         val retryTimes = SettingUtils.requestRetryTimes
                         val delayTime = SettingUtils.requestDelayTime
 
-                        //带失败重试的发送：内部拦截每次发送结果，失败则延迟重试，最终结果才上报给 listener
-                        suspend fun sendWithRetry(build: (EmailSender.EmailTaskListener) -> EmailSender) {
+                        //带失败重试的发送：返回单批次发送结果，由外层汇总后统一上报一次 updateLogs + senderLogic
+                        suspend fun sendWithRetry(build: (EmailSender.EmailTaskListener) -> EmailSender): Pair<Boolean, String> {
                             var attempt = 0
-                            var success = false
+                            var sentSuccess = false
                             var resultMessage = ""
                             while (true) {
                                 val innerListener = object : EmailSender.EmailTaskListener {
-                                    override fun onEmailSent(s: Boolean, message: String) {
-                                        success = s
+                                    override fun onEmailSent(success: Boolean, message: String) {
+                                        sentSuccess = success
                                         resultMessage = message
                                     }
                                 }
                                 build(innerListener).sendEmail()
-                                if (success || attempt >= retryTimes) break
+                                if (sentSuccess || attempt >= retryTimes) break
                                 attempt++
                                 Log.w(TAG, "发送邮件失败，准备第 $attempt/$retryTimes 次重试，延迟 ${delayTime}s，原因：$resultMessage")
                                 if (delayTime > 0) delay(delayTime * 1000L)
                             }
-                            listener.onEmailSent(success, resultMessage)
+                            return sentSuccess to resultMessage
                         }
 
-                        //逐一发送加密邮件
-                        val recipientsWithoutCert = mutableListOf<String>()
                         if (setting.encryptionProtocol == "OpenKeychain") {
                             //OpenKeychain：公钥按收件人邮箱由OpenKeychain自动匹配，一次加密发送给全部收件人
                             val openKeychainHelper = OpenKeychainHelper(App.context)
-                            try {
+                            val (ok, msg) = try {
                                 sendWithRetry { emailListener ->
                                     EmailSender(
                                         host,
@@ -254,93 +258,99 @@ class EmailUtils {
                                         nickname,
                                         title,
                                         content,
-                                        toAddress = setting.recipients.keys.toMutableList(),
+                                        toAddress = recipientsMap.keys.toMutableList(),
                                         listener = emailListener,
                                         openSSL = openSSL,
                                         startTls = startTls,
                                         encryptionProtocol = setting.encryptionProtocol,
                                         openKeychainHelper = openKeychainHelper,
                                         openKeychainSignKeyId = setting.openKeychainSignKeyId,
+                                        timeoutMs = smtpTimeoutMs,
                                     )
                                 }
                             } finally {
                                 openKeychainHelper.unbind()
                             }
+                            reportFinalResult(ok, msg, msgInfo, rule, senderIndex, logId, msgId)
                             return@launch
                         }
-                        setting.recipients.forEach { (email, cert) ->
+
+                        val isCertEncryptionProtocol =
+                            setting.encryptionProtocol == "S/MIME" || setting.encryptionProtocol == "OpenPGP"
+                        val recipientsWithoutCert = mutableListOf<String>()
+                        val batchResults = mutableListOf<Pair<Boolean, String>>()
+
+                        recipientsMap.forEach { (email, cert) ->
                             val keystoreBase64 = cert.first
                             val keystorePassword = cert.second
+                            if (!isCertEncryptionProtocol || keystoreBase64.isEmpty()) {
+                                recipientsWithoutCert.add(email)
+                                return@forEach
+                            }
+
                             var recipientX509Cert: X509Certificate? = null
                             var recipientPGPPublicKeyRing: PGPPublicKeyRing? = null
                             try {
-                                when {
-                                    //从私钥证书文件提取公钥
-                                    keystoreBase64.isNotEmpty() && keystorePassword.isNotEmpty() -> {
-                                        val keystoreStream = if (keystoreBase64.startsWith("/")) {
-                                            FileInputStream(keystoreBase64)
-                                        } else {
-                                            val decodedBytes = Base64.decode(keystoreBase64)
-                                            ByteArrayInputStream(decodedBytes)
-                                        }
+                                val keystoreStream = if (keystoreBase64.startsWith("/")) {
+                                    FileInputStream(keystoreBase64)
+                                } else {
+                                    val decodedBytes = Base64.decode(keystoreBase64)
+                                    ByteArrayInputStream(decodedBytes)
+                                }
+                                keystoreStream.use { stream ->
+                                    when {
+                                        //从私钥证书文件提取公钥
+                                        keystorePassword.isNotEmpty() -> {
+                                            when (setting.encryptionProtocol) {
+                                                "S/MIME" -> {
+                                                    val keyStore = KeyStore.getInstance("PKCS12")
+                                                    keyStore.load(stream, keystorePassword.toCharArray())
+                                                    val alias = keyStore.aliases().nextElement()
+                                                    recipientX509Cert = keyStore.getCertificate(alias) as X509Certificate
+                                                }
 
-                                        when (setting.encryptionProtocol) {
-                                            "S/MIME" -> {
-                                                val keyStore = KeyStore.getInstance("PKCS12")
-                                                keyStore.load(keystoreStream, keystorePassword.toCharArray())
-                                                val alias = keyStore.aliases().nextElement()
-                                                recipientX509Cert = keyStore.getCertificate(alias) as X509Certificate
-                                            }
-
-                                            "OpenPGP" -> {
-                                                val recipientPGPSecretKeyRing = PGPainless.readKeyRing().secretKeyRing(keystoreStream)
-                                                recipientPGPPublicKeyRing = recipientPGPSecretKeyRing?.let { PGPainless.extractCertificate(it) }
-                                                if (recipientPGPPublicKeyRing != null) {
-                                                    val keyInfo = KeyRingInfo(recipientPGPPublicKeyRing)
-                                                    Log.d(TAG, "Recipient key info: $keyInfo")
+                                                "OpenPGP" -> {
+                                                    val recipientPGPSecretKeyRing = PGPainless.readKeyRing().secretKeyRing(stream)
+                                                    val extractedPubRing = recipientPGPSecretKeyRing?.let { PGPainless.extractCertificate(it) }
+                                                    recipientPGPPublicKeyRing = extractedPubRing
+                                                    if (extractedPubRing != null) {
+                                                        val keyInfo = KeyRingInfo(extractedPubRing)
+                                                        Log.d(TAG, "Recipient key loaded: fingerprint=${keyInfo.fingerprint}")
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
 
-                                    //从证书文件提取公钥
-                                    keystoreBase64.isNotEmpty() && keystorePassword.isEmpty() -> {
-                                        val keystoreStream = if (keystoreBase64.startsWith("/")) {
-                                            FileInputStream(keystoreBase64)
-                                        } else {
-                                            val decodedBytes = Base64.decode(keystoreBase64)
-                                            ByteArrayInputStream(decodedBytes)
-                                        }
+                                        //从证书文件提取公钥（修复 Base64 证书误用 FileInputStream(keystoreBase64) 导致必抛 FileNotFoundException）
+                                        else -> {
+                                            when (setting.encryptionProtocol) {
+                                                "S/MIME" -> {
+                                                    val certFactory = CertificateFactory.getInstance("X.509")
+                                                    recipientX509Cert = certFactory.generateCertificate(stream) as X509Certificate
+                                                }
 
-                                        when (setting.encryptionProtocol) {
-                                            "S/MIME" -> {
-                                                val certFactory = CertificateFactory.getInstance("X.509")
-                                                recipientX509Cert = certFactory.generateCertificate(FileInputStream(keystoreBase64)) as X509Certificate
-                                            }
-
-                                            "OpenPGP" -> {
-                                                recipientPGPPublicKeyRing = PGPainless.readKeyRing().publicKeyRing(keystoreStream)
-                                                if (recipientPGPPublicKeyRing != null) {
-                                                    val keyInfo = KeyRingInfo(recipientPGPPublicKeyRing)
-                                                    Log.d(TAG, "Recipient key info: $keyInfo")
+                                                "OpenPGP" -> {
+                                                    val loadedPubRing = PGPainless.readKeyRing().publicKeyRing(stream)
+                                                    recipientPGPPublicKeyRing = loadedPubRing
+                                                    if (loadedPubRing != null) {
+                                                        val keyInfo = KeyRingInfo(loadedPubRing)
+                                                        Log.d(TAG, "Recipient key loaded: fingerprint=${keyInfo.fingerprint}")
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-
-                                    else -> {
-                                        recipientsWithoutCert.add(email)
                                     }
                                 }
                             } catch (e: Exception) {
                                 e.printStackTrace()
-                                Log.w(TAG, "Failed to load recipient($email) keystore($cert): ${e.message}")
-                                //无法加载证书时，发送明文邮件
-                                recipientsWithoutCert.add(email)
+                                Log.e(TAG, "Failed to load recipient($email) encryption certificate: ${e.message}")
+                                // Fail closed: 已配置加密证书但加载失败时拒绝静默降级为明文发送
+                                batchResults.add(false to "Failed to load ${setting.encryptionProtocol} cert for $email: ${e.message}")
+                                return@forEach
                             }
 
                             if (recipientX509Cert != null || recipientPGPPublicKeyRing != null) {
-                                sendWithRetry { emailListener ->
+                                val res = sendWithRetry { emailListener ->
                                     EmailSender(
                                         host,
                                         port,
@@ -361,14 +371,19 @@ class EmailUtils {
                                         recipientPGPPublicKeyRing = recipientPGPPublicKeyRing,
                                         senderPGPSecretKeyRing = senderPGPSecretKeyRing,
                                         senderPGPSecretKeyPassword = senderPGPSecretKeyPassword,
+                                        timeoutMs = smtpTimeoutMs,
                                     )
                                 }
+                                batchResults.add(res)
+                            } else {
+                                // Fail closed: 解析结果为空时同样拒绝静默降级为明文
+                                batchResults.add(false to "Empty ${setting.encryptionProtocol} cert for $email")
                             }
                         }
 
-                        //批量发送明文邮件
+                        //批量发送明文邮件（仅针对未配置加密证书或明文协议的收件人）
                         if (recipientsWithoutCert.isNotEmpty()) {
-                            sendWithRetry { emailListener ->
+                            val res = sendWithRetry { emailListener ->
                                 EmailSender(
                                     host,
                                     port,
@@ -388,9 +403,20 @@ class EmailUtils {
                                     //TODO: OpenPGP 只签名不加密时，提示无效的数字签名，暂未解决
                                     senderPGPSecretKeyRing = senderPGPSecretKeyRing,
                                     senderPGPSecretKeyPassword = senderPGPSecretKeyPassword,
+                                    timeoutMs = smtpTimeoutMs,
                                 )
                             }
+                            batchResults.add(res)
                         }
+
+                        //汇总全部收件人批次结果，仅触发一次 updateLogs 与 senderLogic，防止多收件人重复链路转发和提前释放 WakeLock
+                        val allSuccess = batchResults.isNotEmpty() && batchResults.all { it.first }
+                        val combinedMessage = if (batchResults.isEmpty()) {
+                            "No email sent"
+                        } else {
+                            batchResults.joinToString("\n") { it.second }
+                        }
+                        reportFinalResult(allSuccess, combinedMessage, msgInfo, rule, senderIndex, logId, msgId)
 
                     } catch (e: Exception) {
                         e.printStackTrace()
@@ -403,6 +429,40 @@ class EmailUtils {
                 job.join() // 等待协程完成
             }
 
+        }
+
+        private fun reportFinalResult(
+            success: Boolean,
+            message: String,
+            msgInfo: MsgInfo,
+            rule: Rule?,
+            senderIndex: Int,
+            logId: Long,
+            msgId: Long
+        ) {
+            if (success) {
+                SendUtils.updateLogs(logId, 2, getString(R.string.request_succeeded) + ": " + message)
+                SendUtils.senderLogic(2, msgInfo, rule, senderIndex, msgId)
+            } else {
+                SendUtils.updateLogs(logId, 0, message)
+                SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
+            }
+        }
+
+        internal fun formatHtmlBody(message: String): String {
+            val sb = StringBuilder(message.length + 16)
+            for (ch in message) {
+                when (ch) {
+                    '&' -> sb.append("&amp;")
+                    '<' -> sb.append("&lt;")
+                    '>' -> sb.append("&gt;")
+                    '"' -> sb.append("&quot;")
+                    '\n' -> sb.append("<br>")
+                    '\r' -> {}
+                    else -> sb.append(ch)
+                }
+            }
+            return sb.toString()
         }
 
     }

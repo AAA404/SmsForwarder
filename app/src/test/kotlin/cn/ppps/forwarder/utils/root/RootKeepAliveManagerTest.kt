@@ -385,4 +385,62 @@ class RootKeepAliveManagerTest {
         assertFalse(report.isSuccess)
         assertEquals("Root command timed out after 8000ms", report.errorMessage)
     }
+
+    @Test
+    fun applyIfEnabled_debounceSkipsUnverifiedCacheWhenVerifyLiveStatusRequested() = runBlocking {
+        var nowMs = 10_000L
+        val shell = FakeShellExecutor { script, _ ->
+            if (script.contains(RootKeepAliveCommands.SENTINEL_APPLY_DOZE)) {
+                ShellResult(
+                    0,
+                    """
+                    SMSF_UID=0
+                    SMSF_APPLY_DOZE=1
+                    SMSF_APPLY_OOM=1
+                    SMSF_APPLY_WD_STOP=1
+                    SMSF_APPLY_WD_START=1
+                    """.trimIndent(),
+                    ""
+                )
+            } else {
+                ShellResult(
+                    0,
+                    """
+                    SMSF_ROOT=1
+                    SMSF_WD_ALIVE=1
+                    SMSF_WD_PID=7777
+                    SMSF_OOM_ADJ=-900
+                    SMSF_FROZEN=0
+                    SMSF_DOZE=1
+                    SMSF_APPOPS=No operations.
+                    """.trimIndent(),
+                    ""
+                )
+            }
+        }
+        val manager = createManager(shell, clock = { nowMs })
+        val env = createEnv()
+        val cfg = RootKeepAliveConfig(enabled = true)
+
+        // 1. Unverified apply (e.g. App.onCreate) populates local-only status (watchdogRunning=false)
+        val localReport = manager.applyIfEnabled(env, cfg, verifyLiveStatus = false)
+        assertNotNull(localReport)
+        assertFalse(localReport!!.status.watchdogRunning)
+        assertEquals(1, shell.executedScripts.size)
+
+        // 2. Within 3s debounce window, verifyLiveStatus = true MUST NOT return unverified local status
+        nowMs = 10_500L
+        val liveReport = manager.applyIfEnabled(env, cfg, verifyLiveStatus = true)
+        assertNotNull(liveReport)
+        assertTrue(liveReport!!.status.watchdogRunning)
+        assertEquals(7777, liveReport.status.watchdogPid)
+        assertEquals(true, liveReport.status.appOpsAllowed)
+        assertEquals(3, shell.executedScripts.size) // +1 apply +1 live status query
+
+        // 3. Subsequent verifyLiveStatus = true within 3s CAN reuse the live-verified report
+        nowMs = 11_000L
+        val cachedLive = manager.applyIfEnabled(env, cfg, verifyLiveStatus = true)
+        assertEquals(liveReport, cachedLive)
+        assertEquals(3, shell.executedScripts.size)
+    }
 }

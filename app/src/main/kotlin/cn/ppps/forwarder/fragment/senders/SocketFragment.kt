@@ -37,6 +37,7 @@ import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
 import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
+import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import java.util.Date
@@ -49,6 +50,8 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
     private var titleBar: TitleBar? = null
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
+    private val disposables = CompositeDisposable()
+    private var activeDialog: MaterialDialog? = null
 
     @JvmField
     @AutoWired(name = KEY_SENDER_ID)
@@ -82,29 +85,36 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
      * 初始化控件
      */
     override fun initViews() {
+        val b = binding ?: return
         //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
+        mCountDownHelper = CountDownButtonHelper(b.btnTest, SettingUtils.requestTimeout)
         mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = String.format(getString(R.string.seconds_n), time)
             }
 
             override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = getString(R.string.test)
             }
         })
 
         //新增
         if (senderId <= 0) {
             titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            b.btnDel.setText(R.string.discard)
             return
         }
 
         //编辑
-        binding!!.btnDel.setText(R.string.del)
+        b.btnDel.setText(R.string.del)
         Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
+            override fun onSubscribe(d: Disposable) {
+                disposables.add(d)
+            }
 
             override fun onError(e: Throwable) {
                 e.printStackTrace()
@@ -112,63 +122,65 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
             }
 
             override fun onSuccess(sender: Sender) {
+                val cur = binding ?: return
+                if (!isAdded) return
                 if (isClone) {
                     titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
+                    cur.btnDel.setText(R.string.discard)
                 } else {
                     titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
                 }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
+                cur.etName.setText(sender.name)
+                cur.sbEnable.isChecked = sender.status == 1
                 val settingVo = Gson().fromJson(sender.jsonSetting, SocketSetting::class.java)
-                Log.d(TAG, settingVo.toString())
                 if (settingVo != null) {
                     val checkedId = settingVo.getMethodCheckId()
-                    binding!!.rgMethod.check(checkedId)
-                    binding!!.etAddress.setText(settingVo.address)
-                    binding!!.etPort.setText(settingVo.port.toString())
-                    binding!!.etMsgTemplate.setText(settingVo.msgTemplate)
-                    binding!!.etSecret.setText(settingVo.secret)
-                    binding!!.etResponse.setText(settingVo.response)
-                    binding!!.etUsername.setText(settingVo.username)
-                    binding!!.etPassword.setText(settingVo.password)
-                    binding!!.etInCharset.setSelectedItem(settingVo.inCharset)
-                    binding!!.etOutCharset.setSelectedItem(settingVo.outCharset)
-                    binding!!.etInMessageTopic.setText(settingVo.inMessageTopic)
-                    binding!!.etOutMessageTopic.setText(settingVo.outMessageTopic)
-                    binding!!.rgUriType.check(settingVo.getUriTypeCheckId())
-                    binding!!.etPath.setText(settingVo.path)
-                    binding!!.etClientId.setText(settingVo.clientId)
-                    binding!!.layoutMqtt.visibility = if (checkedId == R.id.rb_method_mqtt) View.VISIBLE else View.GONE
-                    binding!!.rgQos.check(settingVo.getQosCheckId())
-                    binding!!.sbRetained.isChecked = settingVo.retained
+                    cur.rgMethod.check(checkedId)
+                    cur.etAddress.setText(settingVo.address)
+                    cur.etPort.setText(settingVo.port.toString())
+                    cur.etMsgTemplate.setText(settingVo.msgTemplate)
+                    cur.etSecret.setText(settingVo.secret)
+                    cur.etResponse.setText(settingVo.response)
+                    cur.etUsername.setText(settingVo.username)
+                    cur.etPassword.setText(settingVo.password)
+                    cur.etInCharset.setSelectedItem(settingVo.inCharset)
+                    cur.etOutCharset.setSelectedItem(settingVo.outCharset)
+                    cur.etInMessageTopic.setText(settingVo.inMessageTopic)
+                    cur.etOutMessageTopic.setText(settingVo.outMessageTopic)
+                    cur.rgUriType.check(settingVo.getUriTypeCheckId())
+                    cur.etPath.setText(settingVo.path)
+                    cur.etClientId.setText(settingVo.clientId)
+                    cur.layoutMqtt.visibility = if (checkedId == R.id.rb_method_mqtt) View.VISIBLE else View.GONE
+                    cur.rgQos.check(settingVo.getQosCheckId())
+                    cur.sbRetained.isChecked = settingVo.retained
                 }
             }
         })
     }
 
     override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.rgMethod.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
-            binding!!.layoutMqtt.visibility = if (checkedId == R.id.rb_method_mqtt) View.VISIBLE else View.GONE
+        val b = binding ?: return
+        b.btnTest.setOnClickListener(this)
+        b.btnDel.setOnClickListener(this)
+        b.btnSave.setOnClickListener(this)
+        b.rgMethod.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
+            binding?.layoutMqtt?.visibility = if (checkedId == R.id.rb_method_mqtt) View.VISIBLE else View.GONE
         }
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
+        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(viewLifecycleOwner) { mCountDownHelper?.finish() }
     }
 
     @SingleClick
     override fun onClick(v: View) {
         try {
+            val b = binding ?: return
             when (v.id) {
                 R.id.btn_test -> {
+                    val settingVo = checkSetting()
+                    val name = b.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                    val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                     mCountDownHelper?.start()
                     Thread {
                         try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                             SocketUtils.sendMsg(settingVo, msgInfo)
                         } catch (e: Exception) {
                             e.printStackTrace()
@@ -186,7 +198,8 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
                         return
                     }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
+                    activeDialog?.dismiss()
+                    activeDialog = MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
                         viewModel.delete(senderId)
                         XToastUtils.success(R.string.delete_sender_toast)
                         popToBack()
@@ -195,16 +208,15 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
                 }
 
                 R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
+                    val name = b.etName.text.toString().trim()
                     if (TextUtils.isEmpty(name)) {
                         throw Exception(getString(R.string.invalid_name))
                     }
 
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
+                    val status = if (b.sbEnable.isChecked) 1 else 0
                     val settingVo = checkSetting()
                     if (isClone) senderId = 0
                     val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
 
                     viewModel.insertOrUpdate(senderNew)
                     XToastUtils.success(R.string.tipSaveSuccess)
@@ -220,43 +232,44 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
     }
 
     private fun checkSetting(): SocketSetting {
-        val address = binding!!.etAddress.text.toString().trim()
+        val b = binding ?: throw IllegalStateException("View binding is null")
+        val address = b.etAddress.text.toString().trim()
         if (CommonUtils.checkIP(address) == "Neither" && !CommonUtils.checkDomain(address)) {
             throw Exception(getString(R.string.invalid_ip))
         }
 
-        val port = binding!!.etPort.text.toString().trim()
+        val port = b.etPort.text.toString().trim()
         if (!CommonUtils.checkPort(port)) {
             throw Exception(getString(R.string.invalid_port))
         }
 
-        val method = when (binding!!.rgMethod.checkedRadioButtonId) {
+        val method = when (b.rgMethod.checkedRadioButtonId) {
             R.id.rb_method_tcp -> "TCP"
             R.id.rb_method_udp -> "UDP"
             else -> "MQTT"
         }
 
-        val msgTemplate = binding!!.etMsgTemplate.text.toString().trim()
-        val secret = binding!!.etSecret.text.toString().trim()
-        val response = binding!!.etResponse.text.toString().trim()
-        val username = binding!!.etUsername.text.toString().trim()
-        val password = binding!!.etPassword.text.toString().trim()
-        val inCharset = binding!!.etInCharset.text.toString().trim()
-        val outCharset = binding!!.etOutCharset.text.toString().trim()
-        val inMessageTopic = binding!!.etInMessageTopic.text.toString().trim()
-        val outMessageTopic = binding!!.etOutMessageTopic.text.toString().trim()
-        val uriType = when (binding!!.rgUriType.checkedRadioButtonId) {
+        val msgTemplate = b.etMsgTemplate.text.toString().trim()
+        val secret = b.etSecret.text.toString().trim()
+        val response = b.etResponse.text.toString().trim()
+        val username = b.etUsername.text.toString().trim()
+        val password = b.etPassword.text.toString().trim()
+        val inCharset = b.etInCharset.text.toString().trim()
+        val outCharset = b.etOutCharset.text.toString().trim()
+        val inMessageTopic = b.etInMessageTopic.text.toString().trim()
+        val outMessageTopic = b.etOutMessageTopic.text.toString().trim()
+        val uriType = when (b.rgUriType.checkedRadioButtonId) {
             R.id.rb_uriType_ssl -> "ssl"
             else -> "tcp"
         }
-        val path = binding!!.etPath.text.toString().trim()
-        val clientId = binding!!.etClientId.text.toString().trim()
-        val qos = when (binding!!.rgQos.checkedRadioButtonId) {
+        val path = b.etPath.text.toString().trim()
+        val clientId = b.etClientId.text.toString().trim()
+        val qos = when (b.rgQos.checkedRadioButtonId) {
             R.id.rb_qos_1 -> 1
             R.id.rb_qos_2 -> 2
             else -> 0
         }
-        val retained = binding!!.sbRetained.isChecked
+        val retained = b.sbRetained.isChecked
 
         if (method == "MQTT" && (TextUtils.isEmpty(inMessageTopic) || TextUtils.isEmpty(outMessageTopic))) {
             throw Exception(getString(R.string.invalid_mqtt_message_topic))
@@ -266,7 +279,11 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
     }
 
     override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
+        disposables.clear()
+        activeDialog?.dismiss()
+        activeDialog = null
+        mCountDownHelper?.recycle()
+        mCountDownHelper = null
         super.onDestroyView()
     }
 

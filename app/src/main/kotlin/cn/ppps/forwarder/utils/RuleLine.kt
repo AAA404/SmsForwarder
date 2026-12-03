@@ -9,28 +9,62 @@ import java.util.regex.PatternSyntaxException
 @Suppress("unused")
 class RuleLine(line: String, lineNum: Int, beforeRuleLine: RuleLine?) {
     companion object {
-        val CONJUNCTION_AND: String = getString(R.string.CONJUNCTION_AND)
-        val CONJUNCTION_OR: String = getString(R.string.CONJUNCTION_OR)
-        val FILED_PHONE_NUM: String = getString(R.string.FILED_PHONE_NUM)
-        val FILED_MSG_CONTENT: String = getString(R.string.FILED_MSG_CONTENT)
-        val FILED_PACKAGE_NAME: String = getString(R.string.FILED_PACKAGE_NAME)
-        val FILED_UID: String = getString(R.string.FILED_UID)
-        val FILED_INFORM_TITLE: String = getString(R.string.FILED_INFORM_TITLE)
-        val FILED_INFORM_CONTENT: String = getString(R.string.FILED_INFORM_CONTENT)
-        val FILED_SIM_SLOT_INFO: String = getString(R.string.FILED_SIM_SLOT_INFO)
-        val FILED_CALL_TYPE: String = getString(R.string.FILED_CALL_TYPE)
-        val SURE_YES: String = getString(R.string.SURE_YES)
-        val SURE_NOT: String = getString(R.string.SURE_NOT)
-        val CHECK_EQUALS: String = getString(R.string.CHECK_EQUALS)
-        val CHECK_CONTAIN: String = getString(R.string.CHECK_CONTAIN)
-        val CHECK_NOT_CONTAIN: String = getString(R.string.CHECK_NOT_CONTAIN)
-        val CHECK_START_WITH: String = getString(R.string.CHECK_START_WITH)
-        val CHECK_END_WITH: String = getString(R.string.CHECK_END_WITH)
-        val CHECK_REGEX: String = getString(R.string.CHECK_REGEX)
-        val CONJUNCTION_LIST: MutableList<String> = ArrayList()
-        val FILED_LIST: MutableList<String> = ArrayList()
-        val SURE_LIST: MutableList<String> = ArrayList()
-        val CHECK_LIST: MutableList<String> = ArrayList()
+        private fun safeResString(resId: Int, fallback: String): String =
+            runCatching { getString(resId) }.getOrNull().takeUnless { it.isNullOrEmpty() } ?: fallback
+
+        // 动态读取当前语言资源，避免切换语言后关键字静态冻结
+        val CONJUNCTION_AND: String get() = safeResString(R.string.CONJUNCTION_AND, "并且")
+        val CONJUNCTION_OR: String get() = safeResString(R.string.CONJUNCTION_OR, "或者")
+        val FILED_PHONE_NUM: String get() = safeResString(R.string.FILED_PHONE_NUM, "手机号")
+        val FILED_MSG_CONTENT: String get() = safeResString(R.string.FILED_MSG_CONTENT, "短信内容")
+        val FILED_PACKAGE_NAME: String get() = safeResString(R.string.FILED_PACKAGE_NAME, "APP包名")
+        val FILED_UID: String get() = safeResString(R.string.FILED_UID, "APP的UID")
+        val FILED_INFORM_TITLE: String get() = safeResString(R.string.FILED_INFORM_TITLE, "通知标题")
+        val FILED_INFORM_CONTENT: String get() = safeResString(R.string.FILED_INFORM_CONTENT, "通知内容")
+        val FILED_SIM_SLOT_INFO: String get() = safeResString(R.string.FILED_SIM_SLOT_INFO, "卡槽信息")
+        val FILED_CALL_TYPE: String get() = safeResString(R.string.FILED_CALL_TYPE, "通话类型")
+        val SURE_YES: String get() = safeResString(R.string.SURE_YES, "是")
+        val SURE_NOT: String get() = safeResString(R.string.SURE_NOT, "不是")
+        val CHECK_EQUALS: String get() = safeResString(R.string.CHECK_EQUALS, "相等")
+        val CHECK_CONTAIN: String get() = safeResString(R.string.CHECK_CONTAIN, "包含")
+        val CHECK_NOT_CONTAIN: String get() = safeResString(R.string.CHECK_NOT_CONTAIN, "不包含")
+        val CHECK_START_WITH: String get() = safeResString(R.string.CHECK_START_WITH, "开头")
+        val CHECK_END_WITH: String get() = safeResString(R.string.CHECK_END_WITH, "结尾")
+        val CHECK_REGEX: String get() = safeResString(R.string.CHECK_REGEX, "正则")
+
+        val CONJUNCTION_LIST: List<String>
+            get() = listOf("and", "or", CONJUNCTION_AND, CONJUNCTION_OR).distinct()
+
+        val FILED_LIST: List<String>
+            get() = listOf(
+                FILED_PHONE_NUM,
+                FILED_PACKAGE_NAME,
+                FILED_MSG_CONTENT,
+                FILED_INFORM_CONTENT,
+                FILED_INFORM_TITLE,
+                FILED_SIM_SLOT_INFO,
+                FILED_CALL_TYPE,
+                FILED_UID,
+            )
+
+        val SURE_LIST: List<String>
+            get() = listOf(SURE_YES, SURE_NOT)
+
+        val CHECK_LIST: List<String>
+            get() = listOf(
+                CHECK_EQUALS,
+                CHECK_CONTAIN,
+                CHECK_NOT_CONTAIN,
+                CHECK_START_WITH,
+                CHECK_END_WITH,
+                CHECK_REGEX,
+            )
+
+        fun isConjunctionAnd(token: String?): Boolean =
+            token != null && (token.equals("and", ignoreCase = true) || token == CONJUNCTION_AND)
+
+        fun isConjunctionOr(token: String?): Boolean =
+            token != null && (token.equals("or", ignoreCase = true) || token == CONJUNCTION_OR)
 
         const val TAG = "RuleLine"
         private var START_LOG = true
@@ -39,41 +73,9 @@ class RuleLine(line: String, lineNum: Int, beforeRuleLine: RuleLine?) {
         }
 
         fun logg(msg: String?) {
-            if (START_LOG) {
-                Log.i(TAG, msg!!)
+            if (START_LOG && msg != null) {
+                Log.i(TAG, msg)
             }
-        }
-
-        init {
-            CONJUNCTION_LIST.add("and")
-            CONJUNCTION_LIST.add("or")
-            CONJUNCTION_LIST.add(CONJUNCTION_AND)
-            CONJUNCTION_LIST.add(CONJUNCTION_OR)
-        }
-
-        init {
-            FILED_LIST.add(FILED_PHONE_NUM)
-            FILED_LIST.add(FILED_PACKAGE_NAME)
-            FILED_LIST.add(FILED_MSG_CONTENT)
-            FILED_LIST.add(FILED_INFORM_CONTENT)
-            FILED_LIST.add(FILED_INFORM_TITLE)
-            FILED_LIST.add(FILED_SIM_SLOT_INFO)
-            FILED_LIST.add(FILED_CALL_TYPE)
-            FILED_LIST.add(FILED_UID)
-        }
-
-        init {
-            SURE_LIST.add(SURE_YES)
-            SURE_LIST.add(SURE_NOT)
-        }
-
-        init {
-            CHECK_LIST.add(CHECK_EQUALS)
-            CHECK_LIST.add(CHECK_CONTAIN)
-            CHECK_LIST.add(CHECK_NOT_CONTAIN)
-            CHECK_LIST.add(CHECK_START_WITH)
-            CHECK_LIST.add(CHECK_END_WITH)
-            CHECK_LIST.add(CHECK_REGEX)
         }
     }
 
@@ -153,7 +155,7 @@ class RuleLine(line: String, lineNum: Int, beforeRuleLine: RuleLine?) {
             }
         }
 
-        val checked = if (value.contains("&&") || value.contains("||")) {
+        val checked = if (check != CHECK_REGEX && (value.contains("&&") || value.contains("||"))) {
             parseAndEvaluate(value)
         } else {
             evaluateCondition(value)
@@ -328,7 +330,7 @@ class RuleLine(line: String, lineNum: Int, beforeRuleLine: RuleLine?) {
         field = middleList[2]
         check = middleList[3]
         value = valueBuilder.toString()
-        if (!CONJUNCTION_LIST.contains(conjunction)) {
+        if (!isConjunctionAnd(conjunction) && !isConjunctionOr(conjunction)) {
             throw Exception(lineNum.toString() + "行配置错误：连接词只支持：" + CONJUNCTION_LIST + " 但提供了" + conjunction)
         }
         if (!FILED_LIST.contains(field)) {

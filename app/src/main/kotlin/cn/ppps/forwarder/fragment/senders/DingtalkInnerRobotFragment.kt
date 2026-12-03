@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.widget.CompoundButton
 import android.widget.RadioGroup
 import androidx.fragment.app.viewModels
-import com.google.gson.Gson
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
@@ -28,6 +27,7 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.sender.DingtalkInnerRobotUtils
+import com.google.gson.Gson
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
@@ -39,6 +39,7 @@ import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
 import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
+import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import java.net.Proxy
@@ -52,6 +53,8 @@ class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobo
     private var titleBar: TitleBar? = null
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
+    private val disposables = CompositeDisposable()
+    private var activeDialog: MaterialDialog? = null
 
     @JvmField
     @AutoWired(name = KEY_SENDER_ID)
@@ -85,32 +88,40 @@ class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobo
      * 初始化控件
      */
     override fun initViews() {
+        val b = binding ?: return
+
         //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
+        mCountDownHelper = CountDownButtonHelper(b.btnTest, SettingUtils.requestTimeout)
+        mCountDownHelper?.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = String.format(getString(R.string.seconds_n), time)
             }
 
             override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = getString(R.string.test)
             }
         })
 
         //创建标签按钮
-        CommonUtils.createTagButtons(requireContext(), binding!!.glTitleTemplate, binding!!.etTitleTemplate)
+        CommonUtils.createTagButtons(requireContext(), b.glTitleTemplate, b.etTitleTemplate)
 
         //新增
         if (senderId <= 0) {
             titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            b.btnDel.setText(R.string.discard)
             return
         }
 
         //编辑
-        binding!!.btnDel.setText(R.string.del)
+        b.btnDel.setText(R.string.del)
         Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
+            override fun onSubscribe(d: Disposable) {
+                disposables.add(d)
+            }
 
             override fun onError(e: Throwable) {
                 e.printStackTrace()
@@ -118,61 +129,64 @@ class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobo
             }
 
             override fun onSuccess(sender: Sender) {
+                val cur = binding ?: return
+                if (!isAdded) return
                 if (isClone) {
                     titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
+                    cur.btnDel.setText(R.string.discard)
                 } else {
                     titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
                 }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
+                cur.etName.setText(sender.name)
+                cur.sbEnable.isChecked = sender.status == 1
                 val settingVo = Gson().fromJson(sender.jsonSetting, DingtalkInnerRobotSetting::class.java)
-                Log.d(TAG, settingVo.toString())
                 if (settingVo != null) {
-                    binding!!.etAgentID.setText(settingVo.agentID)
-                    binding!!.etAppKey.setText(settingVo.appKey)
-                    binding!!.etAppSecret.setText(settingVo.appSecret)
-                    binding!!.etUserIds.setText(settingVo.userIds)
-                    binding!!.rgMsgType.check(settingVo.getMsgTypeCheckId())
-                    binding!!.etTitleTemplate.setText(settingVo.titleTemplate)
-                    binding!!.rgProxyType.check(settingVo.getProxyTypeCheckId())
-                    binding!!.etProxyHost.setText(settingVo.proxyHost)
-                    binding!!.etProxyPort.setText(settingVo.proxyPort)
-                    binding!!.sbProxyAuthenticator.isChecked = settingVo.proxyAuthenticator == true
-                    binding!!.etProxyUsername.setText(settingVo.proxyUsername)
-                    binding!!.etProxyPassword.setText(settingVo.proxyPassword)
+                    cur.etAgentID.setText(settingVo.agentID)
+                    cur.etAppKey.setText(settingVo.appKey)
+                    cur.etAppSecret.setText(settingVo.appSecret)
+                    cur.etUserIds.setText(settingVo.userIds)
+                    cur.rgMsgType.check(settingVo.getMsgTypeCheckId())
+                    cur.etTitleTemplate.setText(settingVo.titleTemplate)
+                    cur.rgProxyType.check(settingVo.getProxyTypeCheckId())
+                    cur.etProxyHost.setText(settingVo.proxyHost)
+                    cur.etProxyPort.setText(settingVo.proxyPort)
+                    cur.sbProxyAuthenticator.isChecked = settingVo.proxyAuthenticator == true
+                    cur.etProxyUsername.setText(settingVo.proxyUsername)
+                    cur.etProxyPassword.setText(settingVo.proxyPassword)
                 }
             }
         })
     }
 
     override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.sbProxyAuthenticator.setOnCheckedChangeListener(this)
-        binding!!.rgProxyType.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
+        val b = binding ?: return
+        b.btnTest.setOnClickListener(this)
+        b.btnDel.setOnClickListener(this)
+        b.btnSave.setOnClickListener(this)
+        b.sbProxyAuthenticator.setOnCheckedChangeListener(this)
+        b.rgProxyType.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
+            val cur = binding ?: return@setOnCheckedChangeListener
             if (checkedId == R.id.rb_proxyHttp || checkedId == R.id.rb_proxySocks) {
-                binding!!.layoutProxyHost.visibility = View.VISIBLE
-                binding!!.layoutProxyPort.visibility = View.VISIBLE
-                binding!!.layoutProxyAuthenticator.visibility = if (binding!!.sbProxyAuthenticator.isChecked) View.VISIBLE else View.GONE
+                cur.layoutProxyHost.visibility = View.VISIBLE
+                cur.layoutProxyPort.visibility = View.VISIBLE
+                cur.layoutProxyAuthenticator.visibility = if (cur.sbProxyAuthenticator.isChecked) View.VISIBLE else View.GONE
             } else {
-                binding!!.layoutProxyHost.visibility = View.GONE
-                binding!!.layoutProxyPort.visibility = View.GONE
-                binding!!.layoutProxyAuthenticator.visibility = View.GONE
+                cur.layoutProxyHost.visibility = View.GONE
+                cur.layoutProxyPort.visibility = View.GONE
+                cur.layoutProxyAuthenticator.visibility = View.GONE
             }
         }
-        binding!!.rgMsgType.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
-            binding!!.layoutCustomTemplate.visibility = if (checkedId == R.id.rb_msg_type_markdown) View.VISIBLE else View.GONE
+        b.rgMsgType.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
+            binding?.layoutCustomTemplate?.visibility = if (checkedId == R.id.rb_msg_type_markdown) View.VISIBLE else View.GONE
         }
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
+        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(viewLifecycleOwner) { mCountDownHelper?.finish() }
     }
 
     @SuppressLint("SetTextI18n")
     override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
         when (buttonView.id) {
             R.id.sb_proxyAuthenticator -> {
-                binding!!.layoutProxyAuthenticator.visibility = if (isChecked) View.VISIBLE else View.GONE
+                binding?.layoutProxyAuthenticator?.visibility = if (isChecked) View.VISIBLE else View.GONE
             }
 
             else -> {}
@@ -181,17 +195,17 @@ class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobo
 
     @SingleClick
     override fun onClick(v: View) {
+        val b = binding ?: return
         try {
             when (v.id) {
 
                 R.id.btn_test -> {
+                    val settingVo = checkSetting()
+                    val name = b.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                    val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                     mCountDownHelper?.start()
                     Thread {
                         try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                             DingtalkInnerRobotUtils.sendMsg(settingVo, msgInfo)
                         } catch (e: Exception) {
                             e.printStackTrace()
@@ -209,25 +223,31 @@ class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobo
                         return
                     }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
+                    activeDialog?.dismiss()
+                    activeDialog = MaterialDialog.Builder(requireContext())
+                        .title(R.string.delete_sender_title)
+                        .content(R.string.delete_sender_tips)
+                        .positiveText(R.string.lab_yes)
+                        .negativeText(R.string.lab_no)
+                        .onPositive { _: MaterialDialog?, _: DialogAction? ->
+                            viewModel.delete(senderId)
+                            XToastUtils.success(R.string.delete_sender_toast)
+                            popToBack()
+                        }
+                        .show()
                     return
                 }
 
                 R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
+                    val name = b.etName.text.toString().trim()
                     if (TextUtils.isEmpty(name)) {
                         throw Exception(getString(R.string.invalid_name))
                     }
 
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
+                    val status = if (b.sbEnable.isChecked) 1 else 0
                     val settingVo = checkSetting()
                     if (isClone) senderId = 0
                     val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
 
                     viewModel.insertOrUpdate(senderNew)
                     XToastUtils.success(R.string.tipSaveSuccess)
@@ -243,41 +263,46 @@ class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobo
     }
 
     private fun checkSetting(): DingtalkInnerRobotSetting {
-        val agentID = binding!!.etAgentID.text.toString().trim()
-        val appKey = binding!!.etAppKey.text.toString().trim()
-        val appSecret = binding!!.etAppSecret.text.toString().trim()
-        val userIds = binding!!.etUserIds.text.toString().trim()
+        val b = binding ?: throw IllegalStateException("View binding is null")
+        val agentID = b.etAgentID.text.toString().trim()
+        val appKey = b.etAppKey.text.toString().trim()
+        val appSecret = b.etAppSecret.text.toString().trim()
+        val userIds = b.etUserIds.text.toString().trim()
         if (TextUtils.isEmpty(agentID) || TextUtils.isEmpty(appKey) || TextUtils.isEmpty(appSecret) || TextUtils.isEmpty(userIds)) {
             throw Exception(getString(R.string.invalid_dingtalk_inner_robot))
         }
 
-        val proxyType: Proxy.Type = when (binding!!.rgProxyType.checkedRadioButtonId) {
+        val proxyType: Proxy.Type = when (b.rgProxyType.checkedRadioButtonId) {
             R.id.rb_proxyHttp -> Proxy.Type.HTTP
             R.id.rb_proxySocks -> Proxy.Type.SOCKS
             else -> Proxy.Type.DIRECT
         }
-        val proxyHost = binding!!.etProxyHost.text.toString().trim()
-        val proxyPort = binding!!.etProxyPort.text.toString().trim()
+        val proxyHost = b.etProxyHost.text.toString().trim()
+        val proxyPort = b.etProxyPort.text.toString().trim()
 
         if (proxyType != Proxy.Type.DIRECT && (TextUtils.isEmpty(proxyHost) || TextUtils.isEmpty(proxyPort))) {
             throw Exception(getString(R.string.invalid_host_or_port))
         }
 
-        val proxyAuthenticator = binding!!.sbProxyAuthenticator.isChecked
-        val proxyUsername = binding!!.etProxyUsername.text.toString().trim()
-        val proxyPassword = binding!!.etProxyPassword.text.toString().trim()
+        val proxyAuthenticator = b.sbProxyAuthenticator.isChecked
+        val proxyUsername = b.etProxyUsername.text.toString().trim()
+        val proxyPassword = b.etProxyPassword.text.toString().trim()
         if (proxyAuthenticator && TextUtils.isEmpty(proxyUsername) && TextUtils.isEmpty(proxyPassword)) {
             throw Exception(getString(R.string.invalid_username_or_password))
         }
 
-        val msgKey = if (binding!!.rgMsgType.checkedRadioButtonId == R.id.rb_msg_type_markdown) "sampleMarkdown" else "sampleText"
-        val titleTemplate = binding!!.etTitleTemplate.text.toString().trim()
+        val msgKey = if (b.rgMsgType.checkedRadioButtonId == R.id.rb_msg_type_markdown) "sampleMarkdown" else "sampleText"
+        val titleTemplate = b.etTitleTemplate.text.toString().trim()
 
         return DingtalkInnerRobotSetting(agentID, appKey, appSecret, userIds, msgKey, titleTemplate, proxyType, proxyHost, proxyPort, proxyAuthenticator, proxyUsername, proxyPassword)
     }
 
     override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
+        disposables.clear()
+        activeDialog?.dismiss()
+        activeDialog = null
+        mCountDownHelper?.recycle()
+        mCountDownHelper = null
         super.onDestroyView()
     }
 

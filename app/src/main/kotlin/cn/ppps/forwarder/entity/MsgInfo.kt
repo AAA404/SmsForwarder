@@ -155,9 +155,9 @@ data class MsgInfo(
         useGlobalFallback: Boolean = true,
         renderContext: TemplateRenderContext = DEFAULT_RENDER_CONTEXT
     ): String {
-        var template = titleTemplate.replace("null", "").trim()
+        var template = titleTemplate.trim()
         if (template.isEmpty() && useGlobalFallback && renderContext.globalTemplateEnabled()) {
-            val globalTitle = renderContext.globalTitleTemplate().replace("null", "").trim()
+            val globalTitle = renderContext.globalTitleTemplate().trim()
             if (globalTitle.isNotEmpty()) {
                 template = globalTitle
             }
@@ -196,12 +196,12 @@ data class MsgInfo(
 
         //优先取转发规则的自定义模板，留空则取全局设置
         if (ruleSmsTemplate.isNotEmpty()) {
-            customSmsTemplate = ruleSmsTemplate.replace("null", "")
+            customSmsTemplate = ruleSmsTemplate
         } else {
             val switchSmsTemplate = renderContext.globalTemplateEnabled()
             val globalBody = renderContext.globalBodyTemplate().trim()
             if (switchSmsTemplate && globalBody.isNotEmpty()) {
-                customSmsTemplate = globalBody.replace("null", "")
+                customSmsTemplate = globalBody
             }
         }
 
@@ -213,7 +213,7 @@ data class MsgInfo(
         ruleTitle: String = "",
         renderContext: TemplateRenderContext = DEFAULT_RENDER_CONTEXT
     ): String {
-        var template = jsonTemplate.replace("null", "")
+        var template = jsonTemplate
         if (template.isEmpty()) template = TemplateTags.TAG_FROM
         return replaceTemplate(template, "", "Gson", ruleTitle, renderContext)
     }
@@ -226,95 +226,130 @@ data class MsgInfo(
         ruleTitle: String = "",
         renderContext: TemplateRenderContext = DEFAULT_RENDER_CONTEXT
     ): String {
+        if (template.isEmpty()) return ""
+
         val receiveTimeFormatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val shortTimeFormatter = SimpleDateFormat("HH:mm", Locale.getDefault())
         val shortTime = shortTimeFormatter.format(date)
 
-        var rendered = template
-            .replaceSmartTags(shortTime, encoderName, renderContext)
-            .replaceTag(TemplateTags.TAG_FROM, from, encoderName)
-            .replaceTag(TemplateTags.TAG_PACKAGE_NAME, from, encoderName)
-            .replaceTag(TemplateTags.TAG_SMS, content, encoderName)
-            .replaceTag(TemplateTags.TAG_MSG, content, encoderName)
-            .replaceTag(TemplateTags.TAG_CARD_SLOT, simInfo, encoderName)
-            .replaceTag(TemplateTags.TAG_CARD_SUBID, subId.toString(), encoderName)
-            .replaceTag(TemplateTags.TAG_TITLE, simInfo, encoderName)
-            .replaceTag(TemplateTags.TAG_UID, uid.toString(), encoderName)
-            .replaceTag(TemplateTags.TAG_RULE_TITLE, ruleTitle.replace("null", ""), encoderName)
-            .replaceTag(TemplateTags.TAG_RECEIVE_TIME, receiveTimeFormatter.format(date), encoderName)
-            .replaceTag(TemplateTags.TAG_CURRENT_TIME, receiveTimeFormatter.format(renderContext.nowProvider()), encoderName)
-            .replaceLazyTag(TemplateTags.TAG_DEVICE_NAME, "{{DEVICE_NAME", encoderName) { renderContext.deviceName().trim() }
-            .replaceLazyTag(TemplateTags.TAG_APP_VERSION, "{{APP_VERSION", encoderName) { renderContext.appVersion() }
-            .replaceLazyTag(TemplateTags.TAG_CALL_TYPE, "{{CALL_TYPE", encoderName) { renderContext.callTypeLabel(callType) }
-            .replaceIpTags(encoderName, renderContext)
-            .replaceBatteryTags(encoderName, renderContext)
-            .replaceLazyTag(TemplateTags.TAG_NET_TYPE, "{{NET_TYPE", encoderName) { renderContext.netType() }
-            .replaceAppNameTag(from, encoderName, renderContext)
-            .replaceLocationTag(encoderName)
-            .replaceContactNameTag(encoderName, renderContext)
-            .replacePhoneAreaTag(encoderName, renderContext)
-            .regexReplace(regexReplace)
+        // 按需惰性求值缓存：同一个标签在模板中多次出现只计算一次，未出现则完全不触发外部依赖（如电池/网卡/归属地）
+        var receiveTimeCache: String? = null
+        var currentTimeCache: String? = null
+        var deviceNameCache: String? = null
+        var appVersionCache: String? = null
+        var callTypeCache: String? = null
+        var netTypeCache: String? = null
+        var appNameCache: String? = null
+        var contactNameCache: String? = null
+        var phoneAreaCache: String? = null
+        var batteryCache: BatterySnapshotValues? = null
+        var ipsCache: List<String>? = null
+        var verifyCodeCache: String? = null
+        var senderDisplayCache: String? = null
+        var sourceMetaCache: String? = null
+        var typeLabelCache: String? = null
+
+        fun getBattery(): BatterySnapshotValues =
+            batteryCache ?: renderContext.batterySnapshot().also { batteryCache = it }
+
+        fun getIps(): List<String> =
+            ipsCache ?: renderContext.ipAddresses().also { ipsCache = it }
+
+        fun getVerifyCode(): String =
+            verifyCodeCache ?: TemplatePresets.extractVerifyCode(content).also { verifyCodeCache = it }
+
+        // 保护非信任正文（{{MSG}}/{{SMS}}）不被模板分隔符清理器修改（如“史蒂夫·乔布斯”、“3·15”）
+        val protectBodyFromCleaner = encoderName.isEmpty()
+        val protectedBodies = mutableListOf<Pair<String, String>>()
+        val sentinelPrefix = buildSafeSentinelPrefix(template, content)
+
+        // 单遍正则扫描替换：已替换的外部内容（如短信正文、通知标题）永不被二次扫描，彻底根除模板注入
+        var rendered = TEMPLATE_TOKEN_REGEX.replace(template) { match ->
+            val rawTagName = match.groupValues[1]
+            val normalizedTagName = rawTagName.uppercase(Locale.ROOT)
+            val isBodyTag = normalizedTagName == "SMS" || normalizedTagName == "MSG"
+
+            val rawValue: String = when (normalizedTagName) {
+                "SENDER_DISPLAY" -> senderDisplayCache ?: computeSenderDisplay(renderContext).also { senderDisplayCache = it }
+                "VERIFY_CODE" -> getVerifyCode()
+                "VERIFY_CODE_PREFIX" -> {
+                    val code = getVerifyCode()
+                    if (code.isNotEmpty()) "${renderContext.verifyCodePrefixLabel()} $code · " else ""
+                }
+                "SHORT_TIME" -> shortTime
+                "SOURCE_META" -> sourceMetaCache ?: computeSourceMeta(shortTime, renderContext).also { sourceMetaCache = it }
+                "TYPE_LABEL" -> typeLabelCache ?: renderContext.typeLabel(type).also { typeLabelCache = it }
+                "FROM", "PACKAGE_NAME" -> from
+                "SMS", "MSG" -> content
+                "CARD_SLOT", "TITLE" -> simInfo
+                "CARD_SUBID" -> subId.toString()
+                "UID" -> uid.toString()
+                "RULE_TITLE" -> ruleTitle
+                "RECEIVE_TIME" -> receiveTimeCache ?: receiveTimeFormatter.format(date).also { receiveTimeCache = it }
+                "CURRENT_TIME" -> currentTimeCache ?: receiveTimeFormatter.format(renderContext.nowProvider()).also { currentTimeCache = it }
+                "DEVICE_NAME" -> deviceNameCache ?: renderContext.deviceName().trim().also { deviceNameCache = it }
+                "APP_VERSION" -> appVersionCache ?: renderContext.appVersion().also { appVersionCache = it }
+                "CALL_TYPE" -> callTypeCache ?: renderContext.callTypeLabel(callType).also { callTypeCache = it }
+                "IPV4" -> getIps().firstOrNull { !it.contains(":") } ?: ""
+                "IPV6" -> getIps().firstOrNull { it.contains(":") } ?: ""
+                "IP_LIST" -> getIps().joinToString("\n")
+                "BATTERY_PCT" -> getBattery().pct
+                "BATTERY_STATUS" -> getBattery().status
+                "BATTERY_PLUGGED" -> getBattery().plugged
+                "BATTERY_INFO" -> getBattery().info
+                "BATTERY_INFO_SIMPLE" -> getBattery().infoSimple
+                "NET_TYPE" -> netTypeCache ?: renderContext.netType().also { netTypeCache = it }
+                "APP_NAME" -> appNameCache ?: renderContext.appName(from).also { appNameCache = it }
+                "LOCATION", "LOCATION_LONGITUDE", "LOCATION_LATITUDE", "LOCATION_ADDRESS" -> ""
+                "CONTACT_NAME" -> contactNameCache ?: renderContext.contactName(from).also { contactNameCache = it }
+                "PHONE_AREA" -> phoneAreaCache ?: renderContext.phoneArea(from).also { phoneAreaCache = it }
+                else -> return@replace match.value
+            }
+
+            val regexPart = match.groups[2]?.value
+            val replacementPart = match.groups[3]?.value
+            val transformedValue = if (regexPart != null && replacementPart != null) {
+                applyInlineTagRegex(rawValue, regexPart, replacementPart)
+            } else {
+                rawValue
+            }
+
+            val encoded = encodeValue(transformedValue, encoderName)
+            if (protectBodyFromCleaner && isBodyTag && encoded.isNotEmpty()) {
+                val placeholder = "$sentinelPrefix${protectedBodies.size}\uE001"
+                protectedBodies.add(placeholder to encoded)
+                placeholder
+            } else {
+                encoded
+            }
+        }
 
         if (encoderName.isEmpty()) {
             rendered = cleanDanglingSeparators(rendered)
         }
+
+        for ((placeholder, originalBody) in protectedBodies) {
+            rendered = rendered.replace(placeholder, originalBody)
+        }
+
+        rendered = rendered.regexReplace(regexReplace)
         return rendered.trim()
     }
 
-    // 6 additive smart tags: {{SENDER_DISPLAY}}, {{VERIFY_CODE}}, {{VERIFY_CODE_PREFIX}},
-    // {{SHORT_TIME}}, {{SOURCE_META}}, {{TYPE_LABEL}}
-    private fun String.replaceSmartTags(
-        shortTime: String,
-        encoderName: String,
-        renderContext: TemplateRenderContext
-    ): String {
-        if (this.isEmpty()) return this
-        var result = this
+    private fun encodeValue(value: String, encoderName: String): String = when (encoderName) {
+        "Gson" -> toJsonStr(value)
+        "URLEncoder" -> URLEncoder.encode(value, "UTF-8")
+        else -> value
+    }
 
-        if (result.contains("{{SENDER_DISPLAY", ignoreCase = true)) {
-            result = result.replaceTag(
-                TemplateTags.TAG_SENDER_DISPLAY,
-                computeSenderDisplay(renderContext),
-                encoderName
-            )
+    private fun applyInlineTagRegex(info: String, regex: String, replacement: String): String {
+        return try {
+            val compiled = regex.toRegex()
+            replaceWithSafeBackrefFallback(info, compiled, replacement)
+        } catch (e: Exception) {
+            Log.e("MsgInfo", "Failed to replace tagRegex: ${e.message}")
+            info
         }
-
-        if (result.contains("{{VERIFY_CODE", ignoreCase = true)) {
-            val verifyCode = TemplatePresets.extractVerifyCode(content)
-            val prefix = if (verifyCode.isNotEmpty()) {
-                "${renderContext.verifyCodePrefixLabel()} $verifyCode · "
-            } else {
-                ""
-            }
-            if (result.contains("{{VERIFY_CODE_PREFIX", ignoreCase = true)) {
-                result = result.replaceTag(TemplateTags.TAG_VERIFY_CODE_PREFIX, prefix, encoderName)
-            }
-            if (result.contains("{{VERIFY_CODE", ignoreCase = true)) {
-                result = result.replaceTag(TemplateTags.TAG_VERIFY_CODE, verifyCode, encoderName)
-            }
-        }
-
-        if (result.contains("{{SHORT_TIME", ignoreCase = true)) {
-            result = result.replaceTag(TemplateTags.TAG_SHORT_TIME, shortTime, encoderName)
-        }
-
-        if (result.contains("{{SOURCE_META", ignoreCase = true)) {
-            result = result.replaceTag(
-                TemplateTags.TAG_SOURCE_META,
-                computeSourceMeta(shortTime, renderContext),
-                encoderName
-            )
-        }
-
-        if (result.contains("{{TYPE_LABEL", ignoreCase = true)) {
-            result = result.replaceTag(
-                TemplateTags.TAG_TYPE_LABEL,
-                renderContext.typeLabel(type),
-                encoderName
-            )
-        }
-
-        return result
     }
 
     private fun computeSenderDisplay(renderContext: TemplateRenderContext): String {
@@ -373,139 +408,29 @@ data class MsgInfo(
         }
     }
 
-    private inline fun String.replaceLazyTag(
-        tag: String,
-        prefixCheck: String,
-        encoderName: String,
-        valueProvider: () -> String
-    ): String {
-        if (this.isEmpty() || !this.contains(prefixCheck, ignoreCase = true)) return this
-        return this.replaceTag(tag, valueProvider(), encoderName)
-    }
-
-    //正则替换内容
+    //正则替换内容（逐行容错、兼容 CRLF、支持 $1 分组引用并在字面 $ / \ 时安全降级为字面替换）
     private fun String.regexReplace(regexReplace: String): String {
-        return if (regexReplace.isEmpty()) this else try {
-            var newContent = this
-            val lineArray = regexReplace.split("\\n".toRegex()).toTypedArray()
-            for (line in lineArray) {
-                val lineSplit = line.split("===".toRegex()).toTypedArray()
-                if (lineSplit.isNotEmpty()) {
-                    val regex = lineSplit[0]
-                    val replacement =
-                        if (lineSplit.size >= 2)
-                            lineSplit[1].replace("\\\\n".toRegex(), "\n") else ""
-                    newContent = newContent.replace(regex.toRegex(), replacement)
-                }
+        if (regexReplace.isEmpty()) return this
+        var newContent = this
+        val lineArray = regexReplace.split(CRLF_SPLIT_REGEX)
+        for (line in lineArray) {
+            if (line.isBlank()) continue
+            val sepIndex = line.indexOf("===")
+            val regex = if (sepIndex >= 0) line.substring(0, sepIndex) else line
+            if (regex.isEmpty()) continue
+            val replacement = if (sepIndex >= 0) {
+                line.substring(sepIndex + 3).replace("\\n", "\n")
+            } else {
+                ""
             }
-            newContent
-        } catch (e: Exception) {
-            Log.e("RegexReplace", "Failed to get the receiving phone number:" + e.message)
-            this
-        }
-    }
-
-    //替换标签（支持正则替换）
-    private fun String.replaceTag(tag: String, info: String, encoderName: String = "", ignoreCase: Boolean = true): String {
-        var result = when (encoderName) {
-            "Gson" -> this.replace(tag, toJsonStr(info), ignoreCase)
-            "URLEncoder" -> this.replace(tag, URLEncoder.encode(info, "UTF-8"), ignoreCase)
-            else -> this.replace(tag, info, ignoreCase)
-        }
-
-        val tagName = tag.removePrefix("{{").removeSuffix("}}")
-        //使用 (.+?) 而非 ([^=]+)：正则部分可能包含 "=" 字符（如 (?=...) 正向先行断言），([^=]+) 会提前截断导致标签解析失败
-        val tagRegex = "\\{\\{${tagName}###(.+?)===(.*?)\\}\\}".toRegex()
-        tagRegex.findAll(result).toList().forEach {
             try {
-                Log.d("MsgInfo", "tagRegex: ${it.value}, ${it.groupValues}")
-                val regex = it.groupValues[1]
-                val replacement = it.groupValues[2]
-                val temp = info.replace(regex.toRegex(), replacement)
-                Log.d("MsgInfo", "tagRegex: regex=$regex, replacement=$replacement, temp=$temp")
-                result = when (encoderName) {
-                    "Gson" -> result.replace(it.value, toJsonStr(temp), ignoreCase)
-                    "URLEncoder" -> result.replace(it.value, URLEncoder.encode(temp, "UTF-8"), ignoreCase)
-                    else -> result.replace(it.value, temp, ignoreCase)
-                }
+                val compiled = regex.toRegex()
+                newContent = replaceWithSafeBackrefFallback(newContent, compiled, replacement)
             } catch (e: Exception) {
-                Log.e("MsgInfo", "Failed to replace tagRegex: ${e.message}")
+                Log.e("RegexReplace", "Failed to apply regex line ($regex): ${e.message}")
             }
         }
-
-        return result
-    }
-
-    //替换{{CONTACT_NAME}}标签
-    private fun String.replaceContactNameTag(
-        encoderName: String = "",
-        renderContext: TemplateRenderContext
-    ): String {
-        if (this.isEmpty() || !this.contains("{{CONTACT_NAME", ignoreCase = true)) return this
-        val contactName = renderContext.contactName(from)
-        return this.replaceTag(TemplateTags.TAG_CONTACT_NAME, contactName, encoderName)
-    }
-
-    //替换{{PHONE_AREA}}标签
-    private fun String.replacePhoneAreaTag(
-        encoderName: String = "",
-        renderContext: TemplateRenderContext
-    ): String {
-        if (this.isEmpty() || !this.contains("{{PHONE_AREA", ignoreCase = true)) return this
-        val phoneArea = renderContext.phoneArea(from)
-        return this.replaceTag(TemplateTags.TAG_PHONE_AREA, phoneArea, encoderName)
-    }
-
-    //替换{{APP_NAME}}标签
-    private fun String.replaceAppNameTag(
-        packageName: String,
-        encoderName: String = "",
-        renderContext: TemplateRenderContext
-    ): String {
-        if (this.isEmpty() || !this.contains("{{APP_NAME", ignoreCase = true)) return this
-        val appName = renderContext.appName(packageName)
-        return this.replaceTag(TemplateTags.TAG_APP_NAME, appName, encoderName)
-    }
-
-    //按需替换{{BATTERY_*}}标签（直接读取系统粘性广播，无需后台BatteryReceiver）
-    private fun String.replaceBatteryTags(
-        encoderName: String = "",
-        renderContext: TemplateRenderContext
-    ): String {
-        if (this.isEmpty() || !this.contains("{{BATTERY", ignoreCase = true)) return this
-
-        val battery = renderContext.batterySnapshot()
-        return this.replaceTag(TemplateTags.TAG_BATTERY_PCT, battery.pct, encoderName)
-            .replaceTag(TemplateTags.TAG_BATTERY_STATUS, battery.status, encoderName)
-            .replaceTag(TemplateTags.TAG_BATTERY_PLUGGED, battery.plugged, encoderName)
-            .replaceTag(TemplateTags.TAG_BATTERY_INFO, battery.info, encoderName)
-            .replaceTag(TemplateTags.TAG_BATTERY_INFO_SIMPLE, battery.infoSimple, encoderName)
-    }
-
-    //按需替换{{IPV4}}/{{IPV6}}/{{IP_LIST}}标签（读取本机网卡非回环地址，无需后台NetworkChangeReceiver）
-    private fun String.replaceIpTags(
-        encoderName: String = "",
-        renderContext: TemplateRenderContext
-    ): String {
-        if (this.isEmpty() || !this.contains("{{IP", ignoreCase = true)) return this
-
-        val nonLocalIps = renderContext.ipAddresses()
-        val ipv4 = nonLocalIps.firstOrNull { !it.contains(":") } ?: ""
-        val ipv6 = nonLocalIps.firstOrNull { it.contains(":") } ?: ""
-        val ipList = nonLocalIps.joinToString("\n")
-        return this.replaceTag(TemplateTags.TAG_IPV4, ipv4, encoderName)
-            .replaceTag(TemplateTags.TAG_IPV6, ipv6, encoderName)
-            .replaceTag(TemplateTags.TAG_IP_LIST, ipList, encoderName)
-    }
-
-    //定位功能已移除：兼容旧模板，将遗留的{{LOCATION*}}标签替换为空字符串
-    private fun String.replaceLocationTag(encoderName: String = ""): String {
-        if (this.isEmpty() || !this.contains("{{LOCATION", ignoreCase = true)) return this
-
-        return this.replaceTag(TemplateTags.TAG_LOCATION, "", encoderName)
-            .replaceTag(TemplateTags.TAG_LOCATION_LONGITUDE, "", encoderName)
-            .replaceTag(TemplateTags.TAG_LOCATION_LATITUDE, "", encoderName)
-            .replaceTag(TemplateTags.TAG_LOCATION_ADDRESS, "", encoderName)
+        return newContent
     }
 
     //直接插入json字符串需要转义
@@ -527,19 +452,48 @@ data class MsgInfo(
 
     companion object {
         private val DEFAULT_RENDER_CONTEXT = TemplateRenderContext()
+        private val TEMPLATE_TOKEN_REGEX = Regex(
+            "\\{\\{([A-Za-z0-9_]+)(?:###(.+?)===(.*?))?\\}\\}",
+            setOf(RegexOption.DOT_MATCHES_ALL)
+        )
+        private val CRLF_SPLIT_REGEX = Regex("\\r?\\n")
         private val LEADING_EMPTY_BRACKETS_REGEX = Regex("^\\[\\]\\s+")
         private val LABEL_PREFIX_REGEX = Regex("^[^·：:\\n]{1,12}(?:：|:(?!\\d))\\s*")
+        // 仅切分模板级的带空白或行首/行尾分隔点（保留 “史蒂夫·乔布斯”、“3·15” 这类紧贴字符的中文间隔号）
+        private val TEMPLATE_MIDDOT_SPLIT_REGEX = Regex("(?:^\\s*·\\s*|\\s+·\\s*|\\s*·\\s+|\\s*·\\s*$)")
+
+        private fun buildSafeSentinelPrefix(template: String, content: String): String {
+            var candidate = "\uE000SMSF_BODY_"
+            while (template.contains(candidate) || content.contains(candidate)) {
+                candidate += "_"
+            }
+            return candidate
+        }
+
+        private fun replaceWithSafeBackrefFallback(
+            source: String,
+            compiled: Regex,
+            replacement: String
+        ): String {
+            return try {
+                source.replace(compiled, replacement)
+            } catch (_: IllegalArgumentException) {
+                source.replace(compiled, Regex.escapeReplacement(replacement))
+            } catch (_: IndexOutOfBoundsException) {
+                source.replace(compiled, Regex.escapeReplacement(replacement))
+            }
+        }
 
         internal fun cleanDanglingSeparators(input: String): String {
             if (input.isEmpty()) return input
             val lines = input.split("\n")
             val cleaned = lines.map { rawLine ->
                 var line = rawLine.replace(LEADING_EMPTY_BRACKETS_REGEX, "")
-                if (line.contains('·')) {
+                if (line.contains('·') && TEMPLATE_MIDDOT_SPLIT_REGEX.containsMatchIn(line)) {
                     val prefixMatch = LABEL_PREFIX_REGEX.find(line)
                     val prefix = prefixMatch?.value ?: ""
                     val body = if (prefix.isNotEmpty()) line.substring(prefix.length) else line
-                    val parts = body.split("·")
+                    val parts = body.split(TEMPLATE_MIDDOT_SPLIT_REGEX)
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                     val deduped = mutableListOf<String>()

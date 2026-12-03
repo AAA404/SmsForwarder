@@ -6,6 +6,8 @@ import android.os.Environment
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.activity.MainActivity
@@ -30,6 +32,10 @@ import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
 import com.xuexiang.xutil.file.FileIOUtils
 import com.xuexiang.xutil.file.FileUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Date
 
@@ -42,6 +48,7 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
     private val backupFile = "SmsForwarder.json"
     private var exportCountDownHelper: CountDownButtonHelper? = null
     private var importCountDownHelper: CountDownButtonHelper? = null
+    private var importSuccessDialog: AlertDialog? = null
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -62,6 +69,7 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
             .request(object : OnPermissionCallback {
                 @SuppressLint("SetTextI18n")
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
+                    if (!isAdded || binding == null) return
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
                         val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
@@ -108,78 +116,110 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
     override fun onClick(v: View) {
         when (v.id) {
             R.id.btn_export -> {
-                try {
-                    if (backupPath.isNullOrEmpty()) {
-                        XToastUtils.error(getString(R.string.storage_permission_tips))
-                        return
+                val path = backupPath
+                if (path.isNullOrEmpty()) {
+                    XToastUtils.error(getString(R.string.storage_permission_tips))
+                    return
+                }
+                binding?.tvExport?.setText(R.string.old_mobile_phone)
+                exportCountDownHelper?.start()
+                val exportSucceededMsg = getString(R.string.export_succeeded)
+                val exportFailedMsg = getString(R.string.export_failed)
+                val exportFailedTipsFmt = getString(R.string.export_failed_tips)
+
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        val written = withContext(Dispatchers.IO) {
+                            val file = File(path + File.separator + backupFile)
+                            FileUtils.createFileByDeleteOldFile(file)
+                            val cloneInfo = BackupUtils.exportSettings()
+                            val jsonStr = Gson().toJson(cloneInfo)
+                            Log.d(TAG, "export backup size=${jsonStr.length}")
+                            FileIOUtils.writeFileFromString(file, jsonStr)
+                        }
+                        if (!isAdded || binding == null) return@launch
+                        if (written) {
+                            binding?.tvExport?.setText(R.string.old_mobile_phone)
+                            XToastUtils.success(exportSucceededMsg)
+                        } else {
+                            XToastUtils.error(exportFailedMsg)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (!isAdded || binding == null) return@launch
+                        XToastUtils.error(String.format(exportFailedTipsFmt, e.message))
                     }
-                    exportCountDownHelper?.start()
-                    val file = File(backupPath + File.separator + backupFile)
-                    FileUtils.createFileByDeleteOldFile(file)
-                    val cloneInfo = BackupUtils.exportSettings()
-                    val jsonStr = Gson().toJson(cloneInfo)
-                    Log.d(TAG, "jsonStr = $jsonStr")
-                    if (FileIOUtils.writeFileFromString(file, jsonStr)) {
-                        XToastUtils.success(getString(R.string.export_succeeded))
-                    } else {
-                        binding?.tvExport?.text = getString(R.string.export_failed)
-                        XToastUtils.error(getString(R.string.export_failed))
-                    }
-                } catch (e: Exception) {
-                    XToastUtils.error(String.format(getString(R.string.export_failed_tips), e.message))
                 }
             }
 
             R.id.btn_import -> {
-                try {
-                    if (backupPath.isNullOrEmpty()) {
-                        XToastUtils.error(getString(R.string.storage_permission_tips))
-                        return
-                    }
-                    importCountDownHelper?.start()
-                    val file = File(backupPath + File.separator + backupFile)
-                    if (!FileUtils.isFileExists(file)) {
-                        XToastUtils.error(getString(R.string.import_failed_file_not_exist))
-                        return
-                    }
+                val path = backupPath
+                if (path.isNullOrEmpty()) {
+                    XToastUtils.error(getString(R.string.storage_permission_tips))
+                    return
+                }
+                importCountDownHelper?.start()
+                val fileNotExistMsg = getString(R.string.import_failed_file_not_exist)
+                val importFailedMsg = getString(R.string.import_failed)
+                val importFailedTipsFmt = getString(R.string.import_failed_tips)
 
-                    val jsonStr = FileIOUtils.readFile2String(file)
-                    Log.d(TAG, "jsonStr = $jsonStr")
-                    if (TextUtils.isEmpty(jsonStr)) {
-                        XToastUtils.error(getString(R.string.import_failed))
-                        return
-                    }
-
-                    val builder = GsonBuilder()
-                    builder.registerTypeAdapter(Date::class.java, JsonDeserializer<Any?> { _, _, _ -> Date() })
-                    val gson = builder.create()
-                    val cloneInfo = gson.fromJson(jsonStr, CloneInfo::class.java)
-                    Log.d(TAG, "cloneInfo = $cloneInfo")
-
-                    BackupUtils.compareVersion(cloneInfo)
-
-                    if (BackupUtils.restoreSettings(cloneInfo)) {
-                        MaterialAlertDialogBuilder(requireContext())
-                            .setTitle(R.string.ui_clone_title)
-                            .setMessage(R.string.import_succeeded)
-                            .setCancelable(false)
-                            .setPositiveButton(R.string.confirm) { _, _ ->
-                                val intent = Intent(App.context, MainActivity::class.java)
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                                startActivity(intent)
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        val restored = withContext(Dispatchers.IO) {
+                            val file = File(path + File.separator + backupFile)
+                            if (!FileUtils.isFileExists(file)) {
+                                throw IllegalStateException(fileNotExistMsg)
                             }
-                            .show()
-                    } else {
-                        XToastUtils.error(getString(R.string.import_failed))
+                            val jsonStr = FileIOUtils.readFile2String(file)
+                            Log.d(TAG, "import backup size=${jsonStr?.length ?: 0}")
+                            if (TextUtils.isEmpty(jsonStr)) {
+                                throw IllegalStateException(importFailedMsg)
+                            }
+
+                            val builder = GsonBuilder()
+                            builder.registerTypeAdapter(Date::class.java, JsonDeserializer<Any?> { _, _, _ -> Date() })
+                            val gson = builder.create()
+                            val cloneInfo = runCatching {
+                                gson.fromJson(jsonStr, CloneInfo::class.java)
+                            }.getOrNull() ?: throw IllegalStateException(importFailedMsg)
+
+                            BackupUtils.compareVersion(cloneInfo)
+                            BackupUtils.restoreSettings(cloneInfo)
+                        }
+                        if (!isAdded || binding == null) return@launch
+                        if (restored) {
+                            importSuccessDialog?.dismiss()
+                            importSuccessDialog = MaterialAlertDialogBuilder(requireContext())
+                                .setTitle(R.string.ui_clone_title)
+                                .setMessage(R.string.import_succeeded)
+                                .setCancelable(false)
+                                .setPositiveButton(R.string.confirm) { _, _ ->
+                                    val intent = Intent(App.context, MainActivity::class.java)
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                    startActivity(intent)
+                                }
+                                .show()
+                        } else {
+                            XToastUtils.error(importFailedMsg)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: IllegalStateException) {
+                        if (!isAdded || binding == null) return@launch
+                        XToastUtils.error(e.message ?: importFailedMsg)
+                    } catch (e: Exception) {
+                        if (!isAdded || binding == null) return@launch
+                        XToastUtils.error(String.format(importFailedTipsFmt, e.message))
                     }
-                } catch (e: Exception) {
-                    XToastUtils.error(String.format(getString(R.string.import_failed_tips), e.message))
                 }
             }
         }
     }
 
     override fun onDestroyView() {
+        importSuccessDialog?.dismiss()
+        importSuccessDialog = null
         exportCountDownHelper?.recycle()
         importCountDownHelper?.recycle()
         super.onDestroyView()

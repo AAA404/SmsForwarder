@@ -6,11 +6,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import android.os.IBinder
+import android.service.notification.NotificationListenerService
 import androidx.core.app.NotificationCompat
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -38,6 +40,7 @@ class ForegroundService : Service() {
     private var notificationManager: NotificationManager? = null
 
     companion object {
+        @Volatile
         var isRunning = false
     }
 
@@ -48,18 +51,42 @@ class ForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent != null) {
-            when (intent.action) {
-                ACTION_START -> {
+        when (intent?.action) {
+            ACTION_START, null -> {
+                startForegroundService()
+            }
+
+            ACTION_STOP -> {
+                // 若通过 startForegroundService 发送 ACTION_STOP，先短暂 promote 再停止，避免 5s ANR/崩溃
+                if (!isRunning) {
+                    try {
+                        startForeground(FRONT_NOTIFY_ID, createNotification(foregroundNotificationContent()))
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Pre-stop startForeground skipped: ${e.message}")
+                    }
+                }
+                stopForegroundService()
+            }
+
+            ACTION_UPDATE_NOTIFICATION -> {
+                val content = foregroundNotificationContent()
+                if (!isRunning) {
+                    // 兜底：若调用方通过 startForegroundService 发送更新意图而服务尚未启动，必须先调用 startForeground
+                    try {
+                        val notification = createNotification(content)
+                        startForeground(FRONT_NOTIFY_ID, notification)
+                        isRunning = true
+                    } catch (e: Exception) {
+                        handleException(e, "updateNotification.startForeground", resetRunning = true)
+                    }
+                } else {
+                    updateNotification(content)
+                }
+            }
+
+            else -> {
+                if (!isRunning) {
                     startForegroundService()
-                }
-
-                ACTION_STOP -> {
-                    stopForegroundService()
-                }
-
-                ACTION_UPDATE_NOTIFICATION -> {
-                    updateNotification(foregroundNotificationContent())
                 }
             }
         }
@@ -77,16 +104,27 @@ class ForegroundService : Service() {
     }
 
     private fun startForegroundService() {
-        if (isRunning) return
-        isRunning = true
+        val wasRunning = isRunning
+        try {
+            val notification = createNotification(foregroundNotificationContent())
+            startForeground(FRONT_NOTIFY_ID, notification)
+            isRunning = true
+        } catch (e: Exception) {
+            handleException(e, "startForegroundService.startForeground", resetRunning = !wasRunning)
+            return
+        }
 
-        val notification = createNotification(foregroundNotificationContent())
-        startForeground(FRONT_NOTIFY_ID, notification)
+        if (wasRunning) return
 
         try {
-            //开关通知监听服务
-            if (SettingUtils.enableAppNotify && CommonUtils.isNotificationListenerServiceEnabled(this)) {
-                CommonUtils.toggleNotificationListenerService(this)
+            // 安全请求重绑通知监听服务（不使用 DISABLED/ENABLED 切换，避免杀进程间隙永久禁用组件）
+            if (SettingUtils.enableAppNotify &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                CommonUtils.isNotificationListenerServiceEnabled(this)
+            ) {
+                NotificationListenerService.requestRebind(
+                    ComponentName(this, NotificationService::class.java)
+                )
             }
 
             //异步获取所有已安装 App 信息
@@ -102,7 +140,8 @@ class ForegroundService : Service() {
                 scope = (applicationContext as? App)?.applicationScope
             )
         } catch (e: Exception) {
-            handleException(e, "startForegroundService")
+            // startForeground 已成功，辅助初始化失败不应将 isRunning 错置为 false
+            handleException(e, "startForegroundService", resetRunning = false)
         }
     }
 
@@ -110,9 +149,10 @@ class ForegroundService : Service() {
         try {
             stopForeground(true)
             stopSelf()
-            isRunning = false
         } catch (e: Exception) {
-            handleException(e, "stopForegroundService")
+            handleException(e, "stopForegroundService", resetRunning = true)
+        } finally {
+            isRunning = false
         }
     }
 
@@ -153,16 +193,19 @@ class ForegroundService : Service() {
     private fun updateNotification(updatedContent: String, largeIconResId: Int? = null) {
         try {
             val notification = createNotification(updatedContent, largeIconResId)
-            notificationManager?.notify(FRONT_NOTIFY_ID, notification)
+            // 使用 startForeground 刷新通知，兼容 startForegroundService() 调用路径并保持前台状态同步
+            startForeground(FRONT_NOTIFY_ID, notification)
         } catch (e: Exception) {
-            handleException(e, "updateNotification")
+            handleException(e, "updateNotification", resetRunning = false)
         }
     }
 
-    private fun handleException(e: Exception, methodName: String) {
+    private fun handleException(e: Exception, methodName: String, resetRunning: Boolean = false) {
         e.printStackTrace()
         Log.e(TAG, "$methodName: $e")
-        isRunning = false
+        if (resetRunning) {
+            isRunning = false
+        }
     }
 
 }

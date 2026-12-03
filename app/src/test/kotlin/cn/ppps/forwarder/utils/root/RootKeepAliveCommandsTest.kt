@@ -399,6 +399,7 @@ class RootKeepAliveCommandsTest {
             appUid = 1010303
         )
         val oemScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, 0, workDir)
+        val oemMultiUserScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_ALLOW, pkg, 10, workDir)
         val oemKaScript = RootKeepAliveCommands.buildOemBridgeCommand(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, 0, workDir)
 
         assertShSyntaxValid("watchdog.sh", watchdogScript)
@@ -411,6 +412,7 @@ class RootKeepAliveCommandsTest {
         assertShSyntaxValid("status.sh", statusScript)
         assertShSyntaxValid("status_u10.sh", statusMultiUserScript)
         assertShSyntaxValid("oem.sh", oemScript)
+        assertShSyntaxValid("oem_u10.sh", oemMultiUserScript)
         assertShSyntaxValid("oem_ka.sh", oemKaScript)
     }
 
@@ -951,6 +953,380 @@ class RootKeepAliveCommandsTest {
         assertNull(nonOplus.oemHansKeepAliveActive)
         assertNull(nonOplus.inInvalidDozeWhitelist)
         assertNull(nonOplus.oemDeepSleepNetworkCut)
+
+        // Default-allowed AOSP `cmd appops get` prints "No operations." -> appOpsAllowed = true
+        val noOps = RootKeepAliveCommands.parseStatusOutput(
+            result = ShellResult(0, "SMSF_ROOT=1\nSMSF_APPOPS=No operations.\n", "")
+        )
+        assertEquals(true, noOps.appOpsAllowed)
+    }
+
+    @Test
+    fun watchdogCleanup_preservesNewDaemonLockDirWhenPidFileBelongsToAnotherProcess() {
+        val shBinary = File("/bin/sh")
+        assumeTrue("Skipping /bin/sh runtime check because /bin/sh is not available", shBinary.exists() && shBinary.canExecute())
+
+        val watchdogScript = RootKeepAliveCommands.buildWatchdogScript(
+            WatchdogScriptSpec(
+                packageName = pkg,
+                userId = 0,
+                appUid = 10303,
+                sdkInt = 36,
+                workDir = workDir,
+                foregroundServiceComponent = fgService,
+                shortForegroundServiceComponent = shortFgService,
+                startAction = "START",
+                notificationServiceComponent = notifService,
+                shortNotificationServiceComponent = shortNotifService
+            )
+        )
+        val fnStart = watchdogScript.indexOf("cleanup() {")
+        val fnEnd = watchdogScript.indexOf("trap 'cleanup'", fnStart)
+        assertTrue("cleanup() must exist", fnStart >= 0 && fnEnd > fnStart)
+        val cleanupFn = watchdogScript.substring(fnStart, fnEnd)
+
+        val mockRoot = File.createTempFile("smsf_lock_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val pidFile = File(mockRoot, "watchdog.pid")
+            val lockDir = File(mockRoot, "watchdog.lock").apply { mkdirs() }
+
+            // Case 1: PID_FILE already owned by a new daemon PID (99999 != $$) -> cleanup MUST preserve both PID_FILE and LOCK_DIR
+            pidFile.writeText("99999\n")
+            runSh(
+                """
+                PID_FILE='${pidFile.absolutePath}'
+                LOCK_DIR='${lockDir.absolutePath}'
+                SLEEP_PID=""
+                LOCK_OWNED=1
+                $cleanupFn
+                cleanup
+                """.trimIndent()
+            )
+            assertTrue("New daemon PID_FILE must remain untouched", pidFile.exists())
+            assertEquals("99999", pidFile.readText().trim())
+            assertTrue("New daemon LOCK_DIR must NOT be deleted by dying old daemon", lockDir.isDirectory)
+
+            // Case 2: PID_FILE belongs to current shell ($$) -> cleanup removes both PID_FILE and LOCK_DIR
+            runSh(
+                """
+                PID_FILE='${pidFile.absolutePath}'
+                LOCK_DIR='${lockDir.absolutePath}'
+                SLEEP_PID=""
+                LOCK_OWNED=1
+                echo "${'$'}${'$'}" > "${'$'}PID_FILE"
+                $cleanupFn
+                cleanup
+                """.trimIndent()
+            )
+            assertFalse("Own PID_FILE must be removed", pidFile.exists())
+            assertFalse("Own LOCK_DIR must be removed", lockDir.exists())
+        } finally {
+            mockRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun oplusDetectCondition_rejectsZeroExitEmptyPmPathOnNonOplusRoms() {
+        val shBinary = File("/bin/sh")
+        assumeTrue("Skipping /bin/sh runtime check because /bin/sh is not available", shBinary.exists() && shBinary.canExecute())
+
+        val mockRoot = File.createTempFile("smsf_oplus_detect_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val binDir = File(mockRoot, "bin").apply { mkdirs() }
+            val appProcLog = File(mockRoot, "app_proc.log")
+            val apkFile = File(mockRoot, "base.apk").apply { writeText("fake-apk") }
+
+            // Simulate Android 8–9 `pm path` exiting 0 with EMPTY stdout for missing com.oplus.battery
+            File(binDir, "pm").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    if [ "${'$'}1" = "path" ] && [ "${'$'}2" = "com.oplus.battery" ]; then
+                        exit 0
+                    fi
+                    printf 'package:%s\r\n' '${apkFile.absolutePath}'
+                    exit 0
+                    """.trimIndent() + "\n"
+                )
+                setExecutable(true)
+            }
+            File(binDir, "app_process").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    echo "${'$'}*" >> '${appProcLog.absolutePath}'
+                    """.trimIndent() + "\n"
+                )
+                setExecutable(true)
+            }
+
+            val oemCmd = RootKeepAliveCommands.buildOemBridgeCommand(
+                RootOemBridge.CMD_OPLUS_ALLOW,
+                pkg,
+                userId = 10,
+                workDir = mockRoot.absolutePath
+            )
+            assertTrue(oemCmd.contains("[ -n \"\$(pm path com.oplus.battery 2>/dev/null)\" ]"))
+            assertTrue(oemCmd.contains("pm path --user 10 '$pkg'"))
+
+            // Rewrite hardcoded /data/oplus paths to nonexistent temp subpaths so test is host-independent
+            val isolatedCmd = oemCmd
+                .replace("/data/oplus", "${mockRoot.absolutePath}/no_oplus")
+                .replace("/data/oppo", "${mockRoot.absolutePath}/no_oppo")
+            runSh("PATH='${binDir.absolutePath}':\"${'$'}PATH\"\n$isolatedCmd")
+            assertFalse("Non-OPlus ROM with empty exit-0 pm path must NOT invoke app_process", appProcLog.exists())
+
+            // Now create fake OPlus indicator dir -> CRLF pm path + --user 10 must resolve cleanly and invoke app_process
+            File(mockRoot, "no_oplus/os/battery").mkdirs()
+            runSh("PATH='${binDir.absolutePath}':\"${'$'}PATH\"\n$isolatedCmd")
+            assertTrue("Expected app_process invocation on OPlus ROM", appProcLog.exists())
+            assertTrue(appProcLog.readText().contains("oplus-allow $pkg 10"))
+        } finally {
+            mockRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun watchdogFgsAndNotifChecks_requireIsForegroundAndIsolateUsers() {
+        val shBinary = File("/bin/sh")
+        assumeTrue("Skipping /bin/sh runtime check because /bin/sh is not available", shBinary.exists() && shBinary.canExecute())
+
+        val watchdogScript = RootKeepAliveCommands.buildWatchdogScript(
+            WatchdogScriptSpec(
+                packageName = pkg,
+                userId = 0,
+                appUid = 10303,
+                sdkInt = 36,
+                workDir = workDir,
+                foregroundServiceComponent = fgService,
+                shortForegroundServiceComponent = shortFgService,
+                startAction = "START",
+                notificationServiceComponent = notifService,
+                shortNotificationServiceComponent = shortNotifService
+            )
+        )
+        // Verify watchdog uses AND-check (no OR pattern between app=ProcessRecord and isForeground=true)
+        assertFalse(watchdogScript.contains("*\"app=ProcessRecord\"*|*\"isForeground=true\"*"))
+        assertTrue(watchdogScript.contains("pid_matches_uid"))
+
+        val fgsStart = watchdogScript.indexOf("SVC_OUT=\$(dumpsys activity services")
+        val fgsEnd = watchdogScript.indexOf("ANY_FROZEN=0", fgsStart)
+        assertTrue("FGS health check block must exist", fgsStart >= 0 && fgsEnd > fgsStart)
+        // Trim the trailing `fi` that closes `if [ -z "$MAIN_PIDS" ] ... elif`
+        val rawFgsBlock = watchdogScript.substring(fgsStart, fgsEnd).trimEnd()
+        val fgsBlock = rawFgsBlock.substringBeforeLast("\n    fi").trimEnd()
+
+        val mockRoot = File.createTempFile("smsf_fgs_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val binDir = File(mockRoot, "bin").apply { mkdirs() }
+            val dumpFile = File(mockRoot, "svc.dump")
+            val restartLog = File(mockRoot, "restart.log")
+
+            File(binDir, "dumpsys").apply {
+                writeText("#!/bin/sh\ncat '${dumpFile.absolutePath}'\n")
+                setExecutable(true)
+            }
+
+            fun runFgsCheck(userId: Int, dumpText: String): Boolean {
+                dumpFile.writeText(dumpText)
+                restartLog.delete()
+                runSh(
+                    """
+                    PATH='${binDir.absolutePath}':"${'$'}PATH"
+                    USER_ID=$userId
+                    SHORT_SERVICE_COMP='$shortFgService'
+                    RESTARTED=0
+                    start_foreground_service() { echo "STARTED" >> '${restartLog.absolutePath}'; }
+                    sleep() { :; }
+                    $fgsBlock
+                    """.trimIndent()
+                )
+                return restartLog.exists() && restartLog.readText().contains("STARTED")
+            }
+
+            // 1. Healthy u0 foreground service -> MUST NOT restart for user 0
+            val healthyU0 = """
+                * ServiceRecord{1234 u0 $shortFgService}
+                  app=ProcessRecord{abcd 1234:$pkg/u0a303}
+                  isForeground=true foregroundId=1
+            """.trimIndent() + "\n"
+            assertFalse("Healthy u0 FGS must not restart", runFgsCheck(0, healthyU0))
+
+            // 2. Non-foreground ServiceRecord (app=ProcessRecord present, isForeground=false) -> MUST restart!
+            val demotedU0 = """
+                * ServiceRecord{1234 u0 $shortFgService}
+                  app=ProcessRecord{abcd 1234:$pkg/u0a303}
+                  isForeground=false
+            """.trimIndent() + "\n"
+            assertTrue("Demoted non-foreground service must trigger FGS restart", runFgsCheck(0, demotedU0))
+
+            // 3. Multi-user isolation: healthy u0 FGS must NOT suppress restart for u10!
+            assertTrue("u0 FGS must not satisfy u10 health check", runFgsCheck(10, healthyU0))
+
+            // 4. Healthy u10 FGS satisfies u10
+            val healthyU10 = """
+                * ServiceRecord{1234 u0 $shortFgService}
+                  app=ProcessRecord{abcd 1234:$pkg/u0a303}
+                  isForeground=false
+                * ServiceRecord{5678 u10 $shortFgService}
+                  app=ProcessRecord{ef01 5678:$pkg/u10a303}
+                  isForeground=true
+            """.trimIndent() + "\n"
+            assertFalse("Healthy u10 FGS must not restart", runFgsCheck(10, healthyU10))
+        } finally {
+            mockRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun oemDeepSleepScript_handlesSettingsFailureWithoutCorruptingBackupOrStatus() {
+        val shBinary = File("/bin/sh")
+        assumeTrue("Skipping /bin/sh runtime check because /bin/sh is not available", shBinary.exists() && shBinary.canExecute())
+
+        val mockRoot = File.createTempFile("smsf_ds_err_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val binDir = File(mockRoot, "bin").apply { mkdirs() }
+            val mockWorkDir = File(mockRoot, "work").apply { mkdirs() }
+            val modeFile = File(mockRoot, "mode.txt")
+            val prevFile = File(mockWorkDir, RootKeepAliveConstants.OEM_DEEPSLEEP_PREV_FILE)
+
+            File(binDir, "pm").apply {
+                writeText("#!/bin/sh\necho 'package:/system_ext/app/Battery/Battery.apk'\nexit 0\n")
+                setExecutable(true)
+            }
+            File(binDir, "settings").apply {
+                val modePath = modeFile.absolutePath
+                writeText(
+                    """
+                    #!/bin/sh
+                    MODE=${'$'}(cat '$modePath')
+                    if [ "${'$'}1" = "get" ]; then
+                        if [ "${'$'}MODE" = "fail_get" ]; then
+                            exit 1
+                        fi
+                        echo "1"
+                        exit 0
+                    fi
+                    if [ "${'$'}1" = "put" ]; then
+                        if [ "${'$'}MODE" = "fail_put" ]; then
+                            exit 1
+                        fi
+                        exit 0
+                    fi
+                    exit 0
+                    """.trimIndent() + "\n"
+                )
+                setExecutable(true)
+            }
+
+            val applyScript = RootKeepAliveCommands.buildBatchedApplyScript(
+                packageName = pkg,
+                userId = 0,
+                appUid = 10303,
+                sdkInt = 36,
+                workDir = mockWorkDir.absolutePath,
+                config = RootKeepAliveConfig(
+                    enabled = true,
+                    enableDozeAndAppOps = false,
+                    enableOomScoreAdj = false,
+                    enableUnfreeze = false,
+                    enableWatchdog = false,
+                    enableNotificationListenerGuard = false,
+                    enableDisableOemDeepSleep = true
+                )
+            )
+            val applySnippet = applyScript.substring(0, applyScript.indexOf("WORK_DIR="))
+            val statusScript = RootKeepAliveCommands.buildStatusQueryScript(
+                packageName = pkg,
+                userId = 0,
+                appPid = 0,
+                sdkInt = 36,
+                workDir = mockWorkDir.absolutePath,
+                appUid = 10303
+            )
+            val dsStatusStart = statusScript.indexOf("if [ -n \"\$(pm path com.oplus.battery")
+            val dsStatusEnd = statusScript.indexOf("if [ -d /data/oplus/os/battery", dsStatusStart)
+            val statusSnippet = statusScript.substring(dsStatusStart, dsStatusEnd)
+
+            // 1. Transient `settings get` failure -> must NOT create empty oem_deepsleep.prev, and status omits sentinel
+            modeFile.writeText("fail_get")
+            runSh("PATH='${binDir.absolutePath}':\"${'$'}PATH\"\n$applySnippet")
+            assertFalse("Failed settings get must not write corrupted empty prev file", prevFile.exists())
+            val failedStatusOut = runSh("PATH='${binDir.absolutePath}':\"${'$'}PATH\"\n$statusSnippet")
+            assertFalse("Failed settings get must not falsely emit SMSF_OEM_DEEPSLEEP_CUT=1", failedStatusOut.contains("SMSF_OEM_DEEPSLEEP_CUT="))
+
+            // 2. `settings get` succeeds ("1") but `settings put ... 0` fails -> temp prev file must be cleaned up
+            modeFile.writeText("fail_put")
+            val failPutOut = runSh("PATH='${binDir.absolutePath}':\"${'$'}PATH\"\n$applySnippet")
+            assertTrue(failPutOut.contains("SMSF_APPLY_OEM_DEEPSLEEP=0"))
+            assertFalse("Failed settings put must roll back newly created prev file", prevFile.exists())
+        } finally {
+            mockRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun hybridCgroupV1AndV2_statusDetectsV1FrozenEvenWhenV2IsUnfrozen() {
+        val shBinary = File("/bin/sh")
+        assumeTrue("Skipping /bin/sh runtime check because /bin/sh is not available", shBinary.exists() && shBinary.canExecute())
+
+        val mockRoot = File.createTempFile("smsf_hybrid_cg_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val cgRoot = File(mockRoot, "sys_cgroup")
+            val v2PidDir = File(cgRoot, "apps/uid_10303/pid_22942").apply { mkdirs() }
+            File(v2PidDir, "cgroup.events").writeText("populated 1\nfrozen 0\n")
+            File(v2PidDir, "cgroup.freeze").writeText("0\n")
+
+            val v1Dir = File(cgRoot, "freezer/frozen_app").apply { mkdirs() }
+            File(v1Dir, "freezer.state").writeText("FROZEN\n")
+
+            val mockProc = File(mockRoot, "proc_22942").apply { mkdirs() }
+            File(mockProc, "cgroup").writeText(
+                "0::/apps/uid_10303/pid_22942\n3:freezer:/frozen_app\n"
+            )
+
+            val statusScript = RootKeepAliveCommands.buildStatusQueryScript(
+                packageName = pkg,
+                userId = 0,
+                appPid = 22942,
+                sdkInt = 31,
+                workDir = workDir,
+                appUid = 10303
+            )
+            val frzStart = statusScript.indexOf("FRZ=\"unknown\"")
+            val frzEnd = statusScript.indexOf("echo \"SMSF_FROZEN=\$FRZ\"", frzStart)
+            val frzSnippet = statusScript.substring(frzStart, frzEnd + "echo \"SMSF_FROZEN=\$FRZ\"".length)
+                .replace("/proc/\$APP_PID", mockProc.absolutePath)
+                .replace("/sys/fs/cgroup", cgRoot.absolutePath)
+
+            val out = runSh("APP_PID=22942\nAPP_UID=10303\n$frzSnippet")
+            assertTrue("Hybrid v1 FROZEN must not be masked by v2 0, got:\n$out", out.contains("SMSF_FROZEN=FROZEN"))
+        } finally {
+            mockRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun buildStopWatchdogCommand_usesProcessGroupSignalsAndProcScanFallback() {
+        val stopCmd = RootKeepAliveCommands.buildStopWatchdogCommand(workDir)
+        assertTrue(stopCmd.contains("kill -TERM -\"\$OLD_PID\""))
+        assertTrue(stopCmd.contains("kill -KILL -\"\$OLD_PID\""))
+        assertTrue(stopCmd.contains("/proc/[0-9]*/cmdline"))
     }
 
     private fun runSh(script: String): String {

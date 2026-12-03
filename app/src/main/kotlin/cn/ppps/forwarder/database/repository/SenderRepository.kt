@@ -30,10 +30,23 @@ class SenderRepository(private val senderDao: SenderDao) {
 
     fun getOne(id: Long) = senderDao.getOne(id)
 
+    @Suppress("UNUSED_PARAMETER")
     fun getByIds(ids: List<Long>, instr: String): List<Sender> {
+        if (ids.isEmpty()) return emptyList()
         val senders = senderDao.getByIds(ids)
-        // 将结果按照 instr() 的顺序进行排序
-        return senders.sortedBy { instr.indexOf(it.id.toString()) }
+        return sortSendersByIds(senders, ids)
+    }
+
+    companion object {
+        internal fun sortSendersByIds(senders: List<Sender>, ids: List<Long>): List<Sender> {
+            val orderMap = HashMap<Long, Int>(ids.size)
+            ids.forEachIndexed { index, id ->
+                if (!orderMap.containsKey(id)) {
+                    orderMap[id] = index
+                }
+            }
+            return senders.sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
+        }
     }
 
     fun getAllNonCache(): List<Sender> {

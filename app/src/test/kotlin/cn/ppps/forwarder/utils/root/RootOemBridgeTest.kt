@@ -464,4 +464,124 @@ class RootOemBridgeTest {
         assertEquals(1, runAndCapture(arrayOf("unknown-cmd", pkg), caller).first)
         assertTrue(caller.calls.isEmpty())
     }
+
+    @Test
+    fun parseAndSerializeAllowProhibitXml_preservesUnknownOemTagsAndFilterName() {
+        val input = """
+            <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+            <gs>
+                <filter-name>allow_prohibit_v2</filter-name>
+                <version>20260401</version>
+                <allow>com.tencent.mm</allow>
+                <custom-flag enabled="true" />
+                <prohibit>com.bad.app</prohibit>
+                <intelligent>com.auto.app</intelligent>
+            </gs>
+        """.trimIndent()
+
+        val parsed = RootOemBridge.parseAllowProhibitXml(input)
+        assertEquals("allow_prohibit_v2", parsed.filterName)
+        assertEquals(listOf("<version>20260401</version>", "<custom-flag enabled=\"true\" />"), parsed.extraLines)
+
+        val serialized = RootOemBridge.serializeAllowProhibitXml(parsed)
+        assertTrue(serialized.contains("<filter-name>allow_prohibit_v2</filter-name>"))
+        assertTrue(serialized.contains("<version>20260401</version>"))
+        assertTrue(serialized.contains("<custom-flag enabled=\"true\" />"))
+        assertEquals(parsed, RootOemBridge.parseAllowProhibitXml(serialized))
+    }
+
+    @Test
+    fun runCommand_oplusAllowNeverCreatesMissingAllowXmlAndSkipsRedundantWriteWhenSynced() {
+        val allowXmlPath = "/data/oplus/os/battery/allow_prohibit_app.xml"
+
+        // 1. Missing allow_prohibit_app.xml -> MUST NOT create file as root:root, still updates commonConfig
+        val missingFs = FakeFileSystem(dirs = setOf("/data/oplus/os/battery", workDir))
+        val cfg1 = FakeOplusCommonConfig(hansKeepAliveSupported = true)
+        val (c1, _) = runAndCapture(
+            args = arrayOf(RootOemBridge.CMD_OPLUS_ALLOW, pkg, "0", workDir),
+            caller = FakeProviderCaller(),
+            fs = missingFs,
+            commonConfig = cfg1
+        )
+        assertEquals(0, c1)
+        assertNull("Must not create missing OEM allow_prohibit_app.xml as root:root", missingFs.fileMap[allowXmlPath])
+        assertFalse(missingFs.writes.any { it.first == allowXmlPath })
+        assertEquals(listOf(listOf(pkg)), cfg1.bgProtectListPuts)
+
+        // 2. Existing allow_prohibit_app.xml already contains pkg in <allow> (synced by BatteryStatsProvider) -> skip redundant write
+        val syncedFs = FakeFileSystem(
+            dirs = setOf("/data/oplus/os/battery", workDir),
+            files = mapOf(
+                allowXmlPath to "<gs><filter-name>allow_prohibit</filter-name><allow>com.tencent.mm</allow><allow>$pkg</allow></gs>"
+            )
+        )
+        val cfg2 = FakeOplusCommonConfig(hansKeepAliveSupported = true)
+        val (c2, _) = runAndCapture(
+            args = arrayOf(RootOemBridge.CMD_OPLUS_ALLOW, pkg, "0", workDir),
+            caller = FakeProviderCaller(),
+            fs = syncedFs,
+            commonConfig = cfg2
+        )
+        assertEquals(0, c2)
+        assertFalse(
+            "Must skip redundant write when pkg is already synced in allow_prohibit_app.xml",
+            syncedFs.writes.any { it.first == allowXmlPath }
+        )
+
+        // 3. Updating existing allow_prohibit_app.xml preserves unknown OEM tags
+        val extraTagFs = FakeFileSystem(
+            dirs = setOf("/data/oplus/os/battery", workDir),
+            files = mapOf(
+                allowXmlPath to "<gs><filter-name>allow_prohibit</filter-name><version>20260401</version><allow>com.tencent.mm</allow><prohibit>$pkg</prohibit></gs>"
+            )
+        )
+        val (c3, _) = runAndCapture(
+            args = arrayOf(RootOemBridge.CMD_OPLUS_ALLOW, pkg, "0", workDir),
+            caller = FakeProviderCaller(),
+            fs = extraTagFs,
+            commonConfig = FakeOplusCommonConfig(hansKeepAliveSupported = true)
+        )
+        assertEquals(0, c3)
+        val updatedXml = extraTagFs.fileMap[allowXmlPath]!!
+        assertTrue(updatedXml.contains("<version>20260401</version>"))
+        assertTrue(updatedXml.contains("<allow>$pkg</allow>"))
+        assertFalse(updatedXml.contains("<prohibit>$pkg</prohibit>"))
+    }
+
+    @Test
+    fun defaultFileWriter_lockedInPlaceOverwriteTruncatesTrailingBytesCleanly() {
+        val tempDir = java.io.File.createTempFile("smsf_oem_rw_", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8.name())
+            val config = FakeOplusCommonConfig(hansKeepAliveSupported = true)
+            val markerFile = java.io.File(tempDir, RootKeepAliveConstants.OEM_HANS_KA_BOOT_FILE)
+
+            // 1. Create new file with long boot_id
+            val c1 = RootOemBridge.runCommand(
+                args = arrayOf(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, "0", tempDir.absolutePath),
+                caller = FakeProviderCaller(),
+                out = out,
+                commonConfig = config,
+                bootIdProvider = { "boot-uuid-very-long-initial-value-1234567890" }
+            )
+            assertEquals(0, c1)
+            assertEquals("boot-uuid-very-long-initial-value-1234567890\n", markerFile.readText(Charsets.UTF_8))
+
+            // 2. Overwrite existing file in-place with shorter boot_id -> setLength must leave zero trailing bytes
+            val c2 = RootOemBridge.runCommand(
+                args = arrayOf(RootOemBridge.CMD_OPLUS_KEEPALIVE, pkg, "0", tempDir.absolutePath),
+                caller = FakeProviderCaller(),
+                out = out,
+                commonConfig = config,
+                bootIdProvider = { "boot-2" }
+            )
+            assertEquals(0, c2)
+            assertEquals("boot-2\n", markerFile.readText(Charsets.UTF_8))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

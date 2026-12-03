@@ -13,7 +13,7 @@ import cn.ppps.forwarder.utils.SettingUtils
 import com.xuexiang.xutil.XUtil
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Locale
 
 class UrlSchemeUtils private constructor() {
     companion object {
@@ -39,11 +39,10 @@ class UrlSchemeUtils private constructor() {
             val deviceMark: String = SettingUtils.extraDeviceMark
             val appVersion: String = AppUtils.getAppVersionName()
             val simInfo: String = msgInfo.simInfo
-            @SuppressLint("SimpleDateFormat") val receiveTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(Date()) //smsVo.getDate()
+            @SuppressLint("SimpleDateFormat") val receiveTime =
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(msgInfo.date)
 
             var urlScheme = setting.urlScheme
-            Log.i(TAG, "urlScheme:$urlScheme")
-
             urlScheme = urlScheme.replace("[from]", URLEncoder.encode(from, "UTF-8"))
                 .replace("[content]", URLEncoder.encode(content, "UTF-8"))
                 .replace("[msg]", URLEncoder.encode(content, "UTF-8"))
@@ -55,7 +54,6 @@ class UrlSchemeUtils private constructor() {
                 .replace("[receive_time]", URLEncoder.encode(receiveTime, "UTF-8"))
                 .replace("[timestamp]", timestamp.toString())
                 .replace("\n", "%0A")
-            Log.i(TAG, "urlScheme:$urlScheme")
 
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(urlScheme))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

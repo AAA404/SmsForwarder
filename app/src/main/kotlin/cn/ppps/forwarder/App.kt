@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.MutableLiveData
 import androidx.multidex.MultiDex
 import androidx.work.Configuration
@@ -65,6 +66,14 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
     val logsRepository by lazy { LogsRepository(database.logsDao()) }
     val ruleRepository by lazy { RuleRepository(database.ruleDao()) }
     val senderRepository by lazy { SenderRepository(database.senderDao()) }
+
+    override fun getWorkManagerConfiguration(): Configuration {
+        return Configuration.Builder()
+            .setMinimumLoggingLevel(
+                if (BuildConfig.DEBUG) android.util.Log.VERBOSE else android.util.Log.INFO
+            )
+            .build()
+    }
 
     companion object {
         const val TAG: String = "SmsForwarder"
@@ -160,77 +169,86 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
             context = applicationContext
             initLibs()
 
-            //初始化WorkManager
-            WorkManager.initialize(this, Configuration.Builder().build())
-
-            //启动前台服务（Android 12+ 后台冷启可能受限，单独捕获避免阻塞后续保活初始化）
-            try {
-                val foregroundServiceIntent = Intent(this, ForegroundService::class.java)
-                foregroundServiceIntent.action = ACTION_START
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(foregroundServiceIntent)
-                } else {
-                    startService(foregroundServiceIntent)
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "startForegroundService in App.onCreate skipped: ${e.message}")
-            }
-
-            //靠近听筒关屏
-            ProximitySensorScreenHelper.refresh(this)
-
-            //Cactus 集成双进程前台服务，JobScheduler，onePix(一像素)，WorkManager，无声音乐
-            if (SettingUtils.enableCactus) {
-                //注册广播监听器
-                registerReceiver(CactusReceiver(), IntentFilter().apply {
-                    addAction(Cactus.CACTUS_WORK)
-                    addAction(Cactus.CACTUS_STOP)
-                    addAction(Cactus.CACTUS_BACKGROUND)
-                    addAction(Cactus.CACTUS_FOREGROUND)
-                })
-                //设置通知栏点击事件
-                val activityIntent = Intent(this, MainActivity::class.java)
-                val flags = if (Build.VERSION.SDK_INT >= 30) PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
-                val pendingIntent = PendingIntent.getActivity(this, 0, activityIntent, flags)
-                cactus {
-                    setServiceId(FRONT_NOTIFY_ID) //服务Id
-                    setChannelId(FRONT_CHANNEL_ID) //渠道Id
-                    setChannelName(FRONT_CHANNEL_NAME) //渠道名
-                    setTitle(getString(R.string.app_name))
-                    setContent(SettingUtils.notifyContent)
-                    setSmallIcon(R.drawable.ic_forwarder)
-                    setLargeIcon(R.mipmap.ic_launcher)
-                    setPendingIntent(pendingIntent)
-                    //无声音乐
-                    if (SettingUtils.enablePlaySilenceMusic) {
-                        setMusicEnabled(true)
-                        setBackgroundMusicEnabled(true)
-                        setMusicId(R.raw.silence)
-                        //设置音乐间隔时间，时间间隔越长，越省电
-                        setMusicInterval(SettingUtils.musicInterval.toLong())
-                        isDebug(true)
-                    }
-                    //是否可以使用一像素，默认可以使用，只有在android p以下可以使用
-                    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && SettingUtils.enableOnePixelActivity) {
-                        setOnePixEnabled(true)
-                    }
-                    //崩溃是否可以重启用户界面
-                    setCrashRestartUIEnabled(true)
-                    addCallback({
-                        Log.d(TAG, "Cactus保活：onStop回调")
-                    }) {
-                        Log.d(TAG, "Cactus保活：doWork回调")
-                    }
-                    //切后台切换回调
-                    addBackgroundCallback {
-                        Log.d(TAG, if (it) "SmsForwarder 切换到后台运行" else "SmsForwarder 切换到前台运行")
-                    }
-                }
-            }
-
-            //Root 后台保活（仅主进程执行，内部再做防抖与进程校验）
             val currentProcess = RootKeepAliveManager.resolveCurrentProcessName(this)
-            if (currentProcess == null || currentProcess == packageName) {
+            val isMainProcess = currentProcess == null || currentProcess == packageName
+
+            if (isMainProcess) {
+                // 初始化 WorkManager（先检查是否已初始化，避免重复初始化抛 IllegalStateException 中断后续启动）
+                if (!WorkManager.isInitialized()) {
+                    WorkManager.initialize(this, getWorkManagerConfiguration())
+                }
+
+                //启动前台服务（Android 12+ 后台冷启可能受限，单独捕获避免阻塞后续保活初始化）
+                try {
+                    val foregroundServiceIntent = Intent(this, ForegroundService::class.java)
+                    foregroundServiceIntent.action = ACTION_START
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(foregroundServiceIntent)
+                    } else {
+                        startService(foregroundServiceIntent)
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "startForegroundService in App.onCreate skipped: ${e.message}")
+                }
+
+                //靠近听筒关屏（仅主进程注册传感器与 WakeLock）
+                ProximitySensorScreenHelper.refresh(this)
+
+                //Cactus 集成双进程前台服务，JobScheduler，onePix(一像素)，WorkManager，无声音乐
+                if (SettingUtils.enableCactus) {
+                    //注册广播监听器（显式 RECEIVER_NOT_EXPORTED 兼容 Android 14+）
+                    ContextCompat.registerReceiver(
+                        this,
+                        CactusReceiver(),
+                        IntentFilter().apply {
+                            addAction(Cactus.CACTUS_WORK)
+                            addAction(Cactus.CACTUS_STOP)
+                            addAction(Cactus.CACTUS_BACKGROUND)
+                            addAction(Cactus.CACTUS_FOREGROUND)
+                        },
+                        ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
+                    //设置通知栏点击事件
+                    val activityIntent = Intent(this, MainActivity::class.java)
+                    val flags = if (Build.VERSION.SDK_INT >= 30) PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
+                    val pendingIntent = PendingIntent.getActivity(this, 0, activityIntent, flags)
+                    cactus {
+                        setServiceId(FRONT_NOTIFY_ID) //服务Id
+                        setChannelId(FRONT_CHANNEL_ID) //渠道Id
+                        setChannelName(FRONT_CHANNEL_NAME) //渠道名
+                        setTitle(getString(R.string.app_name))
+                        setContent(SettingUtils.notifyContent)
+                        setSmallIcon(R.drawable.ic_forwarder)
+                        setLargeIcon(R.mipmap.ic_launcher)
+                        setPendingIntent(pendingIntent)
+                        //无声音乐
+                        if (SettingUtils.enablePlaySilenceMusic) {
+                            setMusicEnabled(true)
+                            setBackgroundMusicEnabled(true)
+                            setMusicId(R.raw.silence)
+                            //设置音乐间隔时间，时间间隔越长，越省电
+                            setMusicInterval(SettingUtils.musicInterval.toLong())
+                            isDebug(true)
+                        }
+                        //是否可以使用一像素，默认可以使用，只有在android p以下可以使用
+                        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && SettingUtils.enableOnePixelActivity) {
+                            setOnePixEnabled(true)
+                        }
+                        //崩溃是否可以重启用户界面
+                        setCrashRestartUIEnabled(true)
+                        addCallback({
+                            Log.d(TAG, "Cactus保活：onStop回调")
+                        }) {
+                            Log.d(TAG, "Cactus保活：doWork回调")
+                        }
+                        //切后台切换回调
+                        addBackgroundCallback {
+                            Log.d(TAG, if (it) "SmsForwarder 切换到后台运行" else "SmsForwarder 切换到前台运行")
+                        }
+                    }
+                }
+
+                //Root 后台保活（仅主进程执行，内部再做防抖与进程校验）
                 RootKeepAliveManager.applyAsyncIfEnabled(
                     this,
                     SettingUtils.buildRootKeepAliveConfig(),

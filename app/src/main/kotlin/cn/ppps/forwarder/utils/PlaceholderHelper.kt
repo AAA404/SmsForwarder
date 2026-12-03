@@ -1,10 +1,10 @@
 package cn.ppps.forwarder.utils
 
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.animation.Animation
 import android.view.animation.ScaleAnimation
+import androidx.core.content.ContextCompat
 import cn.ppps.forwarder.R
 import me.samlss.broccoli.PlaceholderParameter
 
@@ -24,7 +24,7 @@ class PlaceholderHelper private constructor() {
         }
 
         private fun getParameter(viewId: Int, view: View): PlaceholderParameter? {
-            val placeHolderColor = Color.parseColor("#DDDDDD")
+            val placeHolderColor = ContextCompat.getColor(view.context, R.color.md_surface_container_high)
             when (viewId) {
                 R.id.tv_ver_name, R.id.tv_time -> {
                     val summaryAnimation: Animation = ScaleAnimation(0.4f, 1f, 1f, 1f)

@@ -1,20 +1,20 @@
 package cn.ppps.forwarder.utils
 
-import android.annotation.SuppressLint
 import com.xuexiang.xaop.annotation.MemoryCache
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 
 @Suppress("SameParameterValue")
 object DataProvider {
+
+    private const val INTERVAL_MINUTES = 10
+    private const val MAX_PERIOD_INDEX = 24 * 60 / INTERVAL_MINUTES // 144 -> "24:00"
 
     //获取时间段
     @JvmStatic
     @get:MemoryCache
     val timePeriodOption: List<String>
         get() {
-            return getTimePeriod(24, 10) //修改时请注意会不会造成旧版下标越界
+            return getTimePeriod(24, INTERVAL_MINUTES) //修改时请注意会不会造成旧版下标越界
         }
 
     /**
@@ -40,40 +40,43 @@ object DataProvider {
     /**
      * 判断当前时间是否在时间段内
      */
-    @SuppressLint("SimpleDateFormat")
     fun isCurrentTimeInPeriod(periodStartIndex: Int, periodEndIndex: Int): Boolean {
-        val periodStartStr = timePeriodOption[periodStartIndex]
-        val periodEndStr = timePeriodOption[periodEndIndex]
-
-        // 定义时间格式
-        val formatter = SimpleDateFormat("HH:mm")
-
-        // 解析时间字符串
-        val periodStart = Calendar.getInstance().apply {
-            time = formatter.parse(periodStartStr) as Date
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val periodEnd = Calendar.getInstance().apply {
-            time = formatter.parse(periodEndStr) as Date
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-        // 获取当前时间
         val currentTime = Calendar.getInstance()
-        val currentHour = currentTime.get(Calendar.HOUR_OF_DAY)
-        val currentMinute = currentTime.get(Calendar.MINUTE)
+        return isTimeInPeriod(
+            periodStartIndex = periodStartIndex,
+            periodEndIndex = periodEndIndex,
+            currentHour = currentTime.get(Calendar.HOUR_OF_DAY),
+            currentMinute = currentTime.get(Calendar.MINUTE)
+        )
+    }
 
-        // 判断是否跨天
-        return if (periodEnd.before(periodStart)) {
-            // 跨天的情况
-            (currentHour > periodStart.get(Calendar.HOUR_OF_DAY) || (currentHour == periodStart.get(Calendar.HOUR_OF_DAY) && currentMinute >= periodStart.get(Calendar.MINUTE))) ||
-                    (currentHour < periodEnd.get(Calendar.HOUR_OF_DAY) || (currentHour == periodEnd.get(Calendar.HOUR_OF_DAY) && currentMinute < periodEnd.get(Calendar.MINUTE)))
+    /**
+     * 基于整数分钟判定时间是否落在 [periodStartIndex, periodEndIndex) 区间内，
+     * 正确支持 24:00 (index 144) 与跨午夜区间，并对越界下标做安全拦截。
+     */
+    internal fun isTimeInPeriod(
+        periodStartIndex: Int,
+        periodEndIndex: Int,
+        currentHour: Int,
+        currentMinute: Int
+    ): Boolean {
+        if (periodStartIndex !in 0..MAX_PERIOD_INDEX || periodEndIndex !in 0..MAX_PERIOD_INDEX) {
+            return false
+        }
+        if (periodStartIndex == periodEndIndex) {
+            return false
+        }
+
+        val startMinutes = periodStartIndex * INTERVAL_MINUTES
+        val endMinutes = periodEndIndex * INTERVAL_MINUTES
+        val currentMinutes = currentHour * 60 + currentMinute
+
+        return if (endMinutes < startMinutes) {
+            // 跨天的情况（如 22:00 ~ 07:00）
+            currentMinutes >= startMinutes || currentMinutes < endMinutes
         } else {
-            // 不跨天的情况
-            (currentHour > periodStart.get(Calendar.HOUR_OF_DAY) || (currentHour == periodStart.get(Calendar.HOUR_OF_DAY) && currentMinute >= periodStart.get(Calendar.MINUTE))) &&
-                    (currentHour < periodEnd.get(Calendar.HOUR_OF_DAY) || (currentHour == periodEnd.get(Calendar.HOUR_OF_DAY) && currentMinute < periodEnd.get(Calendar.MINUTE)))
+            // 不跨天的情况（含结束时间为 24:00 = 1440 分钟）
+            currentMinutes >= startMinutes && currentMinutes < endMinutes
         }
     }
 

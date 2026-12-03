@@ -97,13 +97,23 @@ class SenderSpinnerAdapter<T> : BaseEditSpinnerAdapter<T>, EditSpinnerFilter {
             }
         } else {
             try {
+                val highlightRegex = Regex(Regex.escape(keyword), RegexOption.IGNORE_CASE)
                 for (i in mDataSource.indices) {
-                    if (getDataSourceString(i).contains(keyword, ignoreCase = true)) {
+                    val raw = getDataSourceString(i)
+                    if (raw.contains(keyword, ignoreCase = true)) {
                         mIndexs[mDisplayData.size] = i
                         if (mIsFilterKey) {
-                            mDisplayData.add(getDataSourceString(i).replaceFirst(keyword.toRegex(), "<font color=\"$mFilterColor\">$keyword</font>"))
+                            val match = highlightRegex.find(raw)
+                            val highlighted = if (match != null) {
+                                raw.substring(0, match.range.first) +
+                                    "<font color=\"$mFilterColor\">${match.value}</font>" +
+                                    raw.substring(match.range.last + 1)
+                            } else {
+                                raw
+                            }
+                            mDisplayData.add(highlighted)
                         } else {
-                            mDisplayData.add(getDataSourceString(i))
+                            mDisplayData.add(raw)
                         }
                     }
                 }
@@ -149,7 +159,7 @@ class SenderSpinnerAdapter<T> : BaseEditSpinnerAdapter<T>, EditSpinnerFilter {
         val titleView: TextView = convertView.findViewById(R.id.tv_title)
 
         init {
-            if (textColor > 0) titleView.setTextColor(textColor)
+            if (textColor != 0) titleView.setTextColor(textColor)
             if (textSize > 0F) titleView.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize)
             if (backgroundSelector != 0) titleView.setBackgroundResource(backgroundSelector)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {

@@ -5,8 +5,8 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
 import java.io.File
-import java.io.FileOutputStream
 import java.io.PrintStream
+import java.io.RandomAccessFile
 
 /**
  * Abstraction for external ContentProvider IPC calls, allowing pure-JVM unit tests
@@ -67,7 +67,9 @@ interface DeviceIdleBridge {
 internal data class AllowProhibitLists(
     val allow: List<String> = emptyList(),
     val prohibit: List<String> = emptyList(),
-    val intelligent: List<String> = emptyList()
+    val intelligent: List<String> = emptyList(),
+    val filterName: String = RootOemBridge.DEFAULT_ALLOW_PROHIBIT_FILTER_NAME,
+    val extraLines: List<String> = emptyList()
 )
 
 /**
@@ -135,6 +137,7 @@ object RootOemBridge {
 
     internal const val BPM_VERIFY_WAIT_MS = 500L
     internal const val BPM_RETRY_WAIT_MS = 300L
+    internal const val DEFAULT_ALLOW_PROHIBIT_FILTER_NAME = "allow_prohibit"
 
     private val OPLUS_BPM_FILES = listOf(
         "/data/oplus/os/bpm/bpm.xml",
@@ -158,9 +161,12 @@ object RootOemBridge {
         "/data/oppo/coloros/bpm"
     )
 
+    private val XML_FILTER_NAME_REGEX = Regex("""<filter-name>([^<]+)</filter-name>""")
     private val XML_ALLOW_REGEX = Regex("""<allow>([^<]+)</allow>""")
     private val XML_PROHIBIT_REGEX = Regex("""<prohibit>([^<]+)</prohibit>""")
     private val XML_INTELLIGENT_REGEX = Regex("""<intelligent>([^<]+)</intelligent>""")
+    private val XML_GS_BODY_REGEX = Regex("""<gs\b[^>]*>([\s\S]*?)</gs>""")
+    private val XML_KNOWN_ENTRY_REGEX = Regex("""<(?:filter-name|allow|prohibit|intelligent)>[^<]*</(?:filter-name|allow|prohibit|intelligent)>""")
 
     private val defaultFileReader = object : OemFileReader {
         override fun isDirectory(path: String): Boolean = try {
@@ -181,17 +187,34 @@ object RootOemBridge {
         override fun writeTextInPlace(path: String, content: String): Boolean = try {
             val file = File(path)
             if (file.exists() && file.isFile) {
-                // Overwrite in-place so existing inode uid/gid and SELinux security context stay intact.
-                FileOutputStream(file, false).use { out ->
-                    out.write(content.toByteArray(Charsets.UTF_8))
-                    out.fd.sync()
+                // Overwrite in-place under an exclusive FileChannel lock without upfront 0-byte truncation,
+                // keeping existing inode uid/gid and SELinux security context intact.
+                RandomAccessFile(file, "rw").use { raf ->
+                    val lock = try {
+                        raf.channel.lock()
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    try {
+                        val bytes = content.toByteArray(Charsets.UTF_8)
+                        raf.seek(0L)
+                        raf.write(bytes)
+                        raf.setLength(bytes.size.toLong())
+                        raf.fd.sync()
+                    } finally {
+                        try {
+                            lock?.release()
+                        } catch (_: Throwable) {
+                            // Ignore unlock errors on teardown.
+                        }
+                    }
                 }
                 true
             } else {
                 val parent = file.parentFile
                 if (parent != null && parent.isDirectory) {
                     file.writeText(content, Charsets.UTF_8)
-                    file.setReadable(true, false)
+                    file.setReadable(true, true)
                     true
                 } else {
                     false
@@ -640,14 +663,13 @@ object RootOemBridge {
         fileWriter: OemFileWriter,
         commonConfig: OplusCommonConfigBridge
     ) {
-        val existingPath = OPLUS_ALLOW_PROHIBIT_FILES.firstOrNull {
-            fileReader.readTextIfExists(it) != null
+        // Re-read existing OEM allow_prohibit_app.xml (never create a missing OEM file as root:root,
+        // which would cause EACCES / SELinux denials for com.oplus.battery uid=1000).
+        val existingEntry = OPLUS_ALLOW_PROHIBIT_FILES.firstNotNullOfOrNull { path ->
+            fileReader.readTextIfExists(path)?.let { text -> path to text }
         }
-        val targetPath = existingPath ?: OPLUS_ALLOW_PROHIBIT_FILES.firstOrNull { path ->
-            val parent = path.substringBeforeLast('/', "")
-            parent.isNotEmpty() && fileReader.isDirectory(parent)
-        }
-        val rawXml = existingPath?.let { fileReader.readTextIfExists(it) }
+        val existingPath = existingEntry?.first
+        val rawXml = existingEntry?.second
         val parsed = if (rawXml != null) parseAllowProhibitXml(rawXml) else AllowProhibitLists()
 
         val allowSet = LinkedHashSet<String>(parsed.allow)
@@ -676,15 +698,24 @@ object RootOemBridge {
             allowSet.remove(pkg)
         }
 
-        if (targetPath != null && (modified || (addToAllow && existingPath == null))) {
+        // Skip redundant disk write when BatteryStatsProvider already synced `pkg` cleanly into the XML.
+        val fileNeedsWrite = existingPath != null && if (addToAllow) {
+            pkg !in parsed.allow || pkg in parsed.prohibit || pkg in parsed.intelligent
+        } else {
+            pkg in parsed.allow
+        }
+
+        if (existingPath != null && fileNeedsWrite) {
             val updatedXml = serializeAllowProhibitXml(
                 AllowProhibitLists(
                     allow = allowSet.toList(),
                     prohibit = prohibitSet.toList(),
-                    intelligent = intelligentSet.toList()
+                    intelligent = intelligentSet.toList(),
+                    filterName = parsed.filterName,
+                    extraLines = parsed.extraLines
                 )
             )
-            safeCall { fileWriter.writeTextInPlace(targetPath, updatedXml) }
+            safeCall { fileWriter.writeTextInPlace(existingPath, updatedXml) }
         }
 
         if (addToAllow || modified) {
@@ -728,13 +759,16 @@ object RootOemBridge {
         fileReader.readTextIfExists(KERNEL_BOOT_ID_FILE)?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
-     * Parses ColorOS `allow_prohibit_app.xml` (`<allow>`, `<prohibit>`, `<intelligent>` tags).
+     * Parses ColorOS `allow_prohibit_app.xml` (`<allow>`, `<prohibit>`, `<intelligent>` tags)
+     * while preserving `<filter-name>` and any unrecognized OEM tags inside `<gs>...</gs>`.
      */
     internal fun parseAllowProhibitXml(xml: String): AllowProhibitLists {
         if (xml.isBlank()) return AllowProhibitLists()
         val allow = LinkedHashSet<String>()
         val prohibit = LinkedHashSet<String>()
         val intelligent = LinkedHashSet<String>()
+        val filterName = XML_FILTER_NAME_REGEX.find(xml)?.groupValues?.get(1)?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: DEFAULT_ALLOW_PROHIBIT_FILTER_NAME
         for (m in XML_ALLOW_REGEX.findAll(xml)) {
             val v = m.groupValues[1].trim()
             if (v.isNotEmpty()) allow.add(v)
@@ -747,20 +781,30 @@ object RootOemBridge {
             val v = m.groupValues[1].trim()
             if (v.isNotEmpty()) intelligent.add(v)
         }
+        val extraLines = XML_GS_BODY_REGEX.find(xml)?.groupValues?.get(1)?.let { body ->
+            XML_KNOWN_ENTRY_REGEX.replace(body, "")
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toList()
+        }.orEmpty()
         return AllowProhibitLists(
             allow = allow.toList(),
             prohibit = prohibit.toList(),
-            intelligent = intelligent.toList()
+            intelligent = intelligent.toList(),
+            filterName = filterName,
+            extraLines = extraLines
         )
     }
 
     /**
-     * Serializes [lists] into the exact XML schema produced by `Battery.apk` `Lr5/g;.B4`.
+     * Serializes [lists] into the exact XML schema produced by `Battery.apk` `Lr5/g;.B4`,
+     * retaining any preserved unknown OEM tags in [AllowProhibitLists.extraLines].
      */
     internal fun serializeAllowProhibitXml(lists: AllowProhibitLists): String = buildString {
         appendLine("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>")
         appendLine("<gs>")
-        appendLine("    <filter-name>allow_prohibit</filter-name>")
+        append("    <filter-name>").append(escapeXmlText(lists.filterName)).appendLine("</filter-name>")
         for (pkg in lists.allow) {
             append("    <allow>").append(escapeXmlText(pkg)).appendLine("</allow>")
         }
@@ -769,6 +813,9 @@ object RootOemBridge {
         }
         for (pkg in lists.intelligent) {
             append("    <intelligent>").append(escapeXmlText(pkg)).appendLine("</intelligent>")
+        }
+        for (extra in lists.extraLines) {
+            append("    ").appendLine(extra)
         }
         appendLine("</gs>")
     }

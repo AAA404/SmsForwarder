@@ -6,7 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.RadioGroup
 import androidx.fragment.app.viewModels
-import com.google.gson.Gson
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
@@ -26,6 +25,7 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.sender.PushplusUtils
+import com.google.gson.Gson
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
@@ -37,6 +37,7 @@ import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
 import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
+import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import java.util.Date
@@ -49,6 +50,8 @@ class PushplusFragment : BaseFragment<FragmentSendersPushplusBinding?>(), View.O
     private var titleBar: TitleBar? = null
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
+    private val disposables = CompositeDisposable()
+    private var activeDialog: MaterialDialog? = null
 
     @JvmField
     @AutoWired(name = KEY_SENDER_ID)
@@ -82,32 +85,40 @@ class PushplusFragment : BaseFragment<FragmentSendersPushplusBinding?>(), View.O
      * 初始化控件
      */
     override fun initViews() {
+        val b = binding ?: return
+
         //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
+        mCountDownHelper = CountDownButtonHelper(b.btnTest, SettingUtils.requestTimeout)
+        mCountDownHelper?.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = String.format(getString(R.string.seconds_n), time)
             }
 
             override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
+                val cur = binding ?: return
+                if (!isAdded) return
+                cur.btnTest.text = getString(R.string.test)
             }
         })
 
         //创建标签按钮
-        CommonUtils.createTagButtons(requireContext(), binding!!.glTitleTemplate, binding!!.etTitleTemplate)
+        CommonUtils.createTagButtons(requireContext(), b.glTitleTemplate, b.etTitleTemplate)
 
         //新增
         if (senderId <= 0) {
             titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            b.btnDel.setText(R.string.discard)
             return
         }
 
         //编辑
-        binding!!.btnDel.setText(R.string.del)
+        b.btnDel.setText(R.string.del)
         Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
+            override fun onSubscribe(d: Disposable) {
+                disposables.add(d)
+            }
 
             override fun onError(e: Throwable) {
                 e.printStackTrace()
@@ -115,64 +126,67 @@ class PushplusFragment : BaseFragment<FragmentSendersPushplusBinding?>(), View.O
             }
 
             override fun onSuccess(sender: Sender) {
+                val cur = binding ?: return
+                if (!isAdded) return
                 if (isClone) {
                     titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
+                    cur.btnDel.setText(R.string.discard)
                 } else {
                     titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
                 }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
+                cur.etName.setText(sender.name)
+                cur.sbEnable.isChecked = sender.status == 1
                 val settingVo = Gson().fromJson(sender.jsonSetting, PushplusSetting::class.java)
-                Log.d(TAG, settingVo.toString())
                 if (settingVo != null) {
                     if (TextUtils.isEmpty(settingVo.website) || settingVo.website == getString(R.string.pushplus_plus)) {
-                        binding!!.rgWebsite.check(R.id.rb_website_plus)
+                        cur.rgWebsite.check(R.id.rb_website_plus)
                     } else {
-                        binding!!.rgWebsite.check(R.id.rb_website_hxtrip)
+                        cur.rgWebsite.check(R.id.rb_website_hxtrip)
                     }
-                    binding!!.etToken.setText(settingVo.token)
-                    binding!!.etTopic.setText(settingVo.topic)
-                    binding!!.etTemplate.setText(settingVo.template)
-                    binding!!.etChannel.setText(settingVo.channel)
-                    binding!!.etWebhook.setText(settingVo.webhook)
-                    binding!!.etCallbackUrl.setText(settingVo.callbackUrl)
-                    binding!!.etValidTime.setText(settingVo.validTime)
-                    binding!!.etTitleTemplate.setText(settingVo.titleTemplate)
+                    cur.etToken.setText(settingVo.token)
+                    cur.etTopic.setText(settingVo.topic)
+                    cur.etTemplate.setText(settingVo.template)
+                    cur.etChannel.setText(settingVo.channel)
+                    cur.etWebhook.setText(settingVo.webhook)
+                    cur.etCallbackUrl.setText(settingVo.callbackUrl)
+                    cur.etValidTime.setText(settingVo.validTime)
+                    cur.etTitleTemplate.setText(settingVo.titleTemplate)
                 }
             }
         })
     }
 
     override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.rgWebsite.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
+        val b = binding ?: return
+        b.btnTest.setOnClickListener(this)
+        b.btnDel.setOnClickListener(this)
+        b.btnSave.setOnClickListener(this)
+        b.rgWebsite.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
+            val cur = binding ?: return@setOnCheckedChangeListener
             if (checkedId == R.id.rb_website_hxtrip) {
-                binding!!.layoutPlusOne.visibility = View.GONE
-                binding!!.layoutPlusTwo.visibility = View.GONE
+                cur.layoutPlusOne.visibility = View.GONE
+                cur.layoutPlusTwo.visibility = View.GONE
             } else {
-                binding!!.layoutPlusOne.visibility = View.VISIBLE
-                binding!!.layoutPlusTwo.visibility = View.VISIBLE
+                cur.layoutPlusOne.visibility = View.VISIBLE
+                cur.layoutPlusTwo.visibility = View.VISIBLE
             }
         }
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
+        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(viewLifecycleOwner) { mCountDownHelper?.finish() }
     }
 
     @SingleClick
     override fun onClick(v: View) {
+        val b = binding ?: return
         try {
             when (v.id) {
 
                 R.id.btn_test -> {
+                    val settingVo = checkSetting()
+                    val name = b.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                    val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                     mCountDownHelper?.start()
                     Thread {
                         try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                             PushplusUtils.sendMsg(settingVo, msgInfo)
                         } catch (e: Exception) {
                             e.printStackTrace()
@@ -190,25 +204,31 @@ class PushplusFragment : BaseFragment<FragmentSendersPushplusBinding?>(), View.O
                         return
                     }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
+                    activeDialog?.dismiss()
+                    activeDialog = MaterialDialog.Builder(requireContext())
+                        .title(R.string.delete_sender_title)
+                        .content(R.string.delete_sender_tips)
+                        .positiveText(R.string.lab_yes)
+                        .negativeText(R.string.lab_no)
+                        .onPositive { _: MaterialDialog?, _: DialogAction? ->
+                            viewModel.delete(senderId)
+                            XToastUtils.success(R.string.delete_sender_toast)
+                            popToBack()
+                        }
+                        .show()
                     return
                 }
 
                 R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
+                    val name = b.etName.text.toString().trim()
                     if (TextUtils.isEmpty(name)) {
                         throw Exception(getString(R.string.invalid_name))
                     }
 
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
+                    val status = if (b.sbEnable.isChecked) 1 else 0
                     val settingVo = checkSetting()
                     if (isClone) senderId = 0
                     val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
 
                     viewModel.insertOrUpdate(senderNew)
                     XToastUtils.success(R.string.tipSaveSuccess)
@@ -224,29 +244,34 @@ class PushplusFragment : BaseFragment<FragmentSendersPushplusBinding?>(), View.O
     }
 
     private fun checkSetting(): PushplusSetting {
-        val website = when (binding!!.rgWebsite.checkedRadioButtonId) {
+        val b = binding ?: throw IllegalStateException("View binding is null")
+        val website = when (b.rgWebsite.checkedRadioButtonId) {
             R.id.rb_website_hxtrip -> getString(R.string.pushplus_hxtrip)
             else -> getString(R.string.pushplus_plus)
         }
 
-        val token = binding!!.etToken.text.toString().trim()
+        val token = b.etToken.text.toString().trim()
         if (TextUtils.isEmpty(token)) {
             throw Exception(getString(R.string.invalid_token))
         }
 
-        val topic = binding!!.etTopic.text.toString().trim()
-        val template = binding!!.etTemplate.text.toString().trim()
-        val channel = binding!!.etChannel.text.toString().trim()
-        val webhook = binding!!.etWebhook.text.toString().trim()
-        val callbackUrl = binding!!.etCallbackUrl.text.toString().trim()
-        val validTime = binding!!.etValidTime.text.toString().trim()
-        val title = binding!!.etTitleTemplate.text.toString().trim()
+        val topic = b.etTopic.text.toString().trim()
+        val template = b.etTemplate.text.toString().trim()
+        val channel = b.etChannel.text.toString().trim()
+        val webhook = b.etWebhook.text.toString().trim()
+        val callbackUrl = b.etCallbackUrl.text.toString().trim()
+        val validTime = b.etValidTime.text.toString().trim()
+        val title = b.etTitleTemplate.text.toString().trim()
 
         return PushplusSetting(website, token, topic, template, channel, webhook, callbackUrl, validTime, title)
     }
 
     override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
+        disposables.clear()
+        activeDialog?.dismiss()
+        activeDialog = null
+        mCountDownHelper?.recycle()
+        mCountDownHelper = null
         super.onDestroyView()
     }
 

@@ -8,6 +8,8 @@ import java.io.FileWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import android.util.Log as AndroidLog
 
 @Suppress("unused", "MemberVisibilityCanBePrivate")
@@ -23,10 +25,20 @@ object Log {
     private var logFile: File? = null
     private lateinit var appContext: Context
     private var initDate: String = ""
+    private val fileLogExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "SmsF-FileLogger").apply { isDaemon = true }
+    }
 
     fun init(context: Context) {
-        appContext = context
-        createLogFile()
+        appContext = context.applicationContext
+        fileLogExecutor.execute {
+            runCatching { createLogFile() }
+        }
+    }
+
+    private fun isDebugEnabled(): Boolean {
+        if (Build.DEVICE == null) return false
+        return App.isDebug
     }
 
     private fun createLogFile() {
@@ -42,22 +54,20 @@ object Log {
 
     fun logToFile(level: String, tag: String, message: String) {
         if (Build.DEVICE == null) return
-        
-        if (!::appContext.isInitialized) {
-            throw IllegalStateException("Log not initialized. Call init(context) first.")
-        }
+
+        if (!::appContext.isInitialized) return
 
         if (!App.isDebug) return
 
-        Thread {
+        fileLogExecutor.execute {
             try {
                 createLogFile()
                 logFile?.let { file ->
                     try {
                         val logTimeStamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
-                        val logWriter = FileWriter(file, true)
-                        logWriter.append("$logTimeStamp | $level | $tag | $message\n\n")
-                        logWriter.close()
+                        FileWriter(file, true).use { logWriter ->
+                            logWriter.append("$logTimeStamp | $level | $tag | $message\n\n")
+                        }
                     } catch (e: Exception) {
                         AndroidLog.e(TAG, "Error writing to file: ${e.message}")
                     }
@@ -65,39 +75,45 @@ object Log {
             } catch (e: Exception) {
                 AndroidLog.e(TAG, "Error writing to file: ${e.message}")
             }
-        }.start()
+        }
     }
 
     fun v(tag: String, message: String) {
+        if (!isDebugEnabled()) return
         AndroidLog.v(tag, message)
         logToFile("V", tag, message)
     }
 
     fun v(tag: String, message: String, throwable: Throwable) {
+        if (!isDebugEnabled()) return
         val logMessage = "${message}\n${getStackTraceString(throwable)}"
         AndroidLog.v(tag, logMessage)
         logToFile("V", tag, logMessage)
     }
 
     fun d(tag: String, message: String) {
+        if (!isDebugEnabled()) return
         AndroidLog.d(tag, message)
         logToFile("D", tag, message)
     }
 
     fun d(tag: String, message: String, throwable: Throwable) {
+        if (!isDebugEnabled()) return
         val logMessage = "${message}\n${getStackTraceString(throwable)}"
         AndroidLog.d(tag, logMessage)
         logToFile("D", tag, logMessage)
     }
 
     fun i(tag: String, message: String) {
-        AndroidLog.d(tag, message)
+        if (!isDebugEnabled()) return
+        AndroidLog.i(tag, message)
         logToFile("I", tag, message)
     }
 
     fun i(tag: String, message: String, throwable: Throwable) {
+        if (!isDebugEnabled()) return
         val logMessage = "${message}\n${getStackTraceString(throwable)}"
-        AndroidLog.d(tag, logMessage)
+        AndroidLog.i(tag, logMessage)
         logToFile("I", tag, logMessage)
     }
 

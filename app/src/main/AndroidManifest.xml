@@ -127,6 +127,7 @@
 
     <application
         android:name=".App"
+        android:allowBackup="false"
         android:configChanges="screenSize|keyboardHidden|orientation|keyboard"
         android:defaultToDeviceProtectedStorage="true"
         android:directBootAware="true"
@@ -169,8 +170,9 @@
         <activity
             android:name=".core.BaseActivity"
             android:configChanges="screenSize|keyboardHidden|orientation|keyboard"
-            android:exported="true"
+            android:exported="false"
             android:screenOrientation="portrait"
+            android:theme="@style/AppTheme"
             android:windowSoftInputMode="adjustPan|stateHidden"
             tools:ignore="DiscouragedApi" />
 
@@ -206,8 +208,6 @@
             tools:ignore="IntentFilterExportedReceiver">
             <intent-filter android:priority="2147483647">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-                <action android:name="android.intent.action.PACKAGE_RESTARTED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
             </intent-filter>
         </receiver>

@@ -1,5 +1,7 @@
 package cn.ppps.forwarder.utils.mail
 
+import android.os.Build
+import cn.ppps.forwarder.App
 import cn.ppps.forwarder.utils.Log
 import jakarta.activation.DataHandler
 import jakarta.activation.FileDataSource
@@ -61,7 +63,9 @@ class SmimeUtils(
     private val TAG: String = SmimeUtils::class.java.simpleName
 
     init {
-        Security.addProvider(BouncyCastleProvider())
+        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
+            Security.addProvider(BouncyCastleProvider())
+        }
     }
 
     // 发送明文邮件
@@ -123,7 +127,7 @@ class SmimeUtils(
     // 获取原始邮件
     private fun getOriginalMessage(): MimeMessage {
         val session = Session.getInstance(properties, authenticator)
-        session.debug = true
+        session.debug = Build.DEVICE != null && App.isDebug
         val message = MimeMessage(session)
         // 设置直接接收者收件箱
         val toAddress = toAddress.map { InternetAddress(it) }.toTypedArray()
@@ -199,18 +203,18 @@ class SmimeUtils(
         val contentData = CMSProcessableByteArray(outputStream.toByteArray())
         val signedData = generator.generate(contentData, true)
 
-        // 创建 MimeMessage 并设置签名后的内容
-        val signedMessage = MimeMessage(originalMessage.session, ByteArrayInputStream(signedData.encoded))
-        /*
-        //TODO: 为什么不需要再设置这些？
+        // 创建 MimeMessage 并保留完整邮件信封头（收件人/发件人/主题/日期），否则只签名不加密时 Transport.send 会缺少收件人
+        val signedMessage = MimeMessage(originalMessage.session)
         signedMessage.setRecipients(Message.RecipientType.TO, originalMessage.getRecipients(Message.RecipientType.TO))
         signedMessage.setRecipients(Message.RecipientType.CC, originalMessage.getRecipients(Message.RecipientType.CC))
         signedMessage.setRecipients(Message.RecipientType.BCC, originalMessage.getRecipients(Message.RecipientType.BCC))
         signedMessage.addFrom(originalMessage.from)
         signedMessage.subject = originalMessage.subject
         signedMessage.sentDate = originalMessage.sentDate
-        */
         signedMessage.setContent(signedData.encoded, "application/pkcs7-mime; name=smime.p7m; smime-type=signed-data")
+        signedMessage.setHeader("Content-Type", "application/pkcs7-mime; name=smime.p7m; smime-type=signed-data")
+        signedMessage.setHeader("Content-Disposition", "attachment; filename=smime.p7m")
+        signedMessage.setHeader("Content-Transfer-Encoding", "base64")
         signedMessage.saveChanges()
 
         return signedMessage

@@ -13,8 +13,15 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SendUtils
 import cn.ppps.forwarder.utils.SettingUtils
 import com.google.gson.Gson
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
 import org.eclipse.paho.client.mqttv3.MqttCallbackExtended
 import org.eclipse.paho.client.mqttv3.MqttClient
@@ -25,13 +32,19 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -39,6 +52,12 @@ class SocketUtils {
     companion object {
 
         private val TAG: String = SocketUtils::class.java.simpleName
+
+        private val socketScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
+                Log.e(TAG, "Uncaught socket coroutine error: ${throwable.message}")
+            }
+        )
 
         fun sendMsg(
             setting: SocketSetting, msgInfo: MsgInfo, rule: Rule? = null, senderIndex: Int = 0, logId: Long = 0L, msgId: Long = 0L
@@ -55,7 +74,8 @@ class SocketUtils {
             val deviceMark: String = SettingUtils.extraDeviceMark
             val appVersion: String = AppUtils.getAppVersionName()
             val simInfo: String = msgInfo.simInfo
-            @SuppressLint("SimpleDateFormat") val receiveTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(Date()) //smsVo.getDate()
+            @SuppressLint("SimpleDateFormat") val receiveTime =
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(msgInfo.date)
             var sign = ""
             if (!TextUtils.isEmpty(setting.secret)) {
                 val stringToSign = "$timestamp\n" + setting.secret
@@ -67,18 +87,47 @@ class SocketUtils {
 
             var message = if (TextUtils.isEmpty(setting.msgTemplate)) "{\"msg\": \"[msg]\"}" else setting.msgTemplate
             message = if (message.startsWith("{")) {
-                message.replace("[from]", from).replace("[content]", escapeJson(content)).replace("[msg]", escapeJson(content)).replace("[org_content]", escapeJson(orgContent)).replace("[device_mark]", escapeJson(deviceMark)).replace("[app_version]", appVersion).replace("[title]", escapeJson(simInfo)).replace("[card_slot]", escapeJson(simInfo)).replace("[receive_time]", receiveTime).replace("[timestamp]", timestamp.toString()).replace("[sign]", sign)
+                message.replace("[from]", escapeJson(from))
+                    .replace("[content]", escapeJson(content))
+                    .replace("[msg]", escapeJson(content))
+                    .replace("[org_content]", escapeJson(orgContent))
+                    .replace("[device_mark]", escapeJson(deviceMark))
+                    .replace("[app_version]", escapeJson(appVersion))
+                    .replace("[title]", escapeJson(simInfo))
+                    .replace("[card_slot]", escapeJson(simInfo))
+                    .replace("[receive_time]", escapeJson(receiveTime))
+                    .replace("[timestamp]", timestamp.toString())
+                    .replace("[sign]", escapeJson(sign))
             } else {
-                message.replace("[from]", URLEncoder.encode(from, "UTF-8")).replace("[content]", URLEncoder.encode(content, "UTF-8")).replace("[msg]", URLEncoder.encode(content, "UTF-8")).replace("[org_content]", URLEncoder.encode(orgContent, "UTF-8")).replace("[device_mark]", URLEncoder.encode(deviceMark, "UTF-8")).replace("[app_version]", URLEncoder.encode(appVersion, "UTF-8")).replace("[title]", URLEncoder.encode(simInfo, "UTF-8")).replace("[card_slot]", URLEncoder.encode(simInfo, "UTF-8")).replace("[receive_time]", URLEncoder.encode(receiveTime, "UTF-8")).replace("\n", "%0A").replace("[timestamp]", timestamp.toString()).replace("[sign]", sign)
+                message.replace("[from]", URLEncoder.encode(from, "UTF-8"))
+                    .replace("[content]", URLEncoder.encode(content, "UTF-8"))
+                    .replace("[msg]", URLEncoder.encode(content, "UTF-8"))
+                    .replace("[org_content]", URLEncoder.encode(orgContent, "UTF-8"))
+                    .replace("[device_mark]", URLEncoder.encode(deviceMark, "UTF-8"))
+                    .replace("[app_version]", URLEncoder.encode(appVersion, "UTF-8"))
+                    .replace("[title]", URLEncoder.encode(simInfo, "UTF-8"))
+                    .replace("[card_slot]", URLEncoder.encode(simInfo, "UTF-8"))
+                    .replace("[receive_time]", URLEncoder.encode(receiveTime, "UTF-8"))
+                    .replace("\n", "%0A")
+                    .replace("[timestamp]", timestamp.toString())
+                    .replace("[sign]", sign)
             }
 
-            kotlinx.coroutines.CoroutineScope(
-                kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
-            ).launch {
-                when (setting.method) {
-                    "TCP" -> sendTcpSuspend(setting, message, msgInfo, rule, senderIndex, logId, msgId)
-                    "UDP" -> sendUdpAckSuspend(setting, message, msgInfo, rule, senderIndex, logId, msgId)
-                    "MQTT" -> sendMqttSuspend(setting, message, msgInfo, rule, senderIndex, logId, msgId)
+            socketScope.launch {
+                try {
+                    when (setting.method) {
+                        "TCP" -> sendTcpSuspend(setting, message, msgInfo, rule, senderIndex, logId, msgId)
+                        "UDP" -> sendUdpAckSuspend(setting, message, msgInfo, rule, senderIndex, logId, msgId)
+                        "MQTT" -> sendMqttSuspend(setting, message, msgInfo, rule, senderIndex, logId, msgId)
+                        else -> {
+                            SendUtils.updateLogs(logId, 0, "Unsupported socket method: ${setting.method}")
+                            SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Socket send failed: ${e.message}")
+                    SendUtils.updateLogs(logId, 0, e.message ?: e.toString())
+                    SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
                 }
             }
         }
@@ -98,10 +147,13 @@ class SocketUtils {
             senderIndex: Int,
             logId: Long,
             msgId: Long
-        ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-
+        ) = withContext(Dispatchers.IO) {
+            val timeoutMs = (if (SettingUtils.requestTimeout > 0) SettingUtils.requestTimeout else 10) * 1000
             try {
-                Socket(setting.address, setting.port).use { socket ->
+                Socket().use { socket ->
+                    socket.soTimeout = timeoutMs
+                    socket.connect(InetSocketAddress(setting.address, setting.port), timeoutMs)
+
                     val input = BufferedReader(
                         InputStreamReader(socket.getInputStream(), Charset.forName(setting.inCharset))
                     )
@@ -120,7 +172,7 @@ class SocketUtils {
                     SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
                 }
             } catch (e: Exception) {
-                SendUtils.updateLogs(logId, 0, e.message ?: "")
+                SendUtils.updateLogs(logId, 0, e.message ?: e.toString())
                 SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
             }
         }
@@ -133,58 +185,65 @@ class SocketUtils {
             senderIndex: Int,
             logId: Long,
             msgId: Long
-        ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-
+        ) = withContext(Dispatchers.IO) {
             val retry = if (SettingUtils.requestRetryTimes > 0) SettingUtils.requestRetryTimes else 3
             val timeout = if (SettingUtils.requestTimeout > 0) SettingUtils.requestTimeout * 1000 else 3000
 
-            val socket = java.net.DatagramSocket()
-            socket.soTimeout = timeout
+            try {
+                val address = InetAddress.getByName(setting.address)
+                val data = message.toByteArray(Charset.forName(setting.outCharset))
+                val packet = DatagramPacket(data, data.size, address, setting.port)
 
-            val address = java.net.InetAddress.getByName(setting.address)
+                DatagramSocket().use { socket ->
+                    socket.soTimeout = timeout
 
-            val data = message.toByteArray(Charset.forName(setting.outCharset))
-            val packet = java.net.DatagramPacket(
-                data,
-                data.size,
-                address,
-                setting.port
-            )
+                    // 未配置期望回包时直接发包成功，避免阻塞等待不存在的 UDP ACK 导致必超时失败
+                    if (setting.response.isEmpty()) {
+                        socket.send(packet)
+                        SendUtils.updateLogs(logId, 2, "UDP sent")
+                        SendUtils.senderLogic(2, msgInfo, rule, senderIndex, msgId)
+                        return@withContext
+                    }
 
-            repeat(retry) { index ->
-                try {
-                    socket.send(packet)
-                    Log.d(TAG, "UDP send ${index + 1}/$retry")
+                    var lastError = "UDP ACK timeout"
+                    repeat(retry) { index ->
+                        try {
+                            socket.send(packet)
+                            Log.d(TAG, "UDP send ${index + 1}/$retry")
 
-                    val buf = ByteArray(1024)
-                    val ackPacket = java.net.DatagramPacket(buf, buf.size)
-                    socket.receive(ackPacket)
+                            val buf = ByteArray(1024)
+                            val ackPacket = DatagramPacket(buf, buf.size)
+                            socket.receive(ackPacket)
 
-                    val response = String(
-                        ackPacket.data,
-                        0,
-                        ackPacket.length,
-                        Charset.forName(setting.inCharset)
-                    )
-                    Log.d(TAG, "UDP received ACK from ${ackPacket.address}:${ackPacket.port}")
-                    Log.d(TAG, "UDP ACK data: $response")
+                            val response = String(
+                                ackPacket.data,
+                                0,
+                                ackPacket.length,
+                                Charset.forName(setting.inCharset)
+                            )
+                            Log.d(TAG, "UDP received ACK from ${ackPacket.address}:${ackPacket.port}")
 
-                    val status = if (setting.response.isEmpty() || response.contains(setting.response)) 2 else 0
+                            val status = if (response.contains(setting.response)) 2 else 0
+                            SendUtils.updateLogs(logId, status, response)
+                            SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
+                            return@withContext
+                        } catch (e: SocketTimeoutException) {
+                            lastError = e.message ?: "UDP ACK timeout"
+                            Log.w(TAG, "UDP ACK timeout, retry...: ${e.message}")
+                        } catch (e: Exception) {
+                            lastError = e.message ?: e.toString()
+                            Log.e(TAG, "UDP error: ${e.message}")
+                        }
+                    }
 
-                    SendUtils.updateLogs(logId, status, response)
-                    SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
-                    socket.close()
-                    return@withContext
-                } catch (e: java.net.SocketTimeoutException) {
-                    Log.w(TAG, "UDP ACK timeout, retry...: ${e.message}")
-                } catch (e: Exception) {
-                    Log.e(TAG, "UDP error: ${e.message}")
+                    SendUtils.updateLogs(logId, 0, lastError)
+                    SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
                 }
+            } catch (e: Exception) {
+                Log.e(TAG, "UDP setup/send error: ${e.message}")
+                SendUtils.updateLogs(logId, 0, e.message ?: e.toString())
+                SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
             }
-
-            SendUtils.updateLogs(logId, 0, "UDP ACK timeout")
-            SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
-            socket.close()
         }
 
         private suspend fun sendMqttSuspend(
@@ -195,8 +254,8 @@ class SocketUtils {
             senderIndex: Int,
             logId: Long,
             msgId: Long
-        ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-
+        ) = withContext(Dispatchers.IO) {
+            val timeoutMs = (if (SettingUtils.requestTimeout > 0) SettingUtils.requestTimeout else 10) * 1000L
             val uriType = if (TextUtils.isEmpty(setting.uriType)) "tcp" else setting.uriType
             var brokerUrl = "$uriType://${setting.address}:${setting.port}"
             if (!TextUtils.isEmpty(setting.path)) {
@@ -207,11 +266,13 @@ class SocketUtils {
                 if (TextUtils.isEmpty(setting.clientId)) UUID.randomUUID().toString()
                 else setting.clientId
 
-            val mqttClient = MqttClient(brokerUrl, clientId, MemoryPersistence())
-
+            var mqttClient: MqttClient? = null
             try {
+                mqttClient = MqttClient(brokerUrl, clientId, MemoryPersistence())
+                val client = mqttClient
                 val options = MqttConnectOptions().apply {
                     isCleanSession = true
+                    connectionTimeout = (timeoutMs / 1000L).toInt().coerceAtLeast(5)
                     if (!TextUtils.isEmpty(setting.username)) {
                         userName = setting.username
                     }
@@ -220,67 +281,81 @@ class SocketUtils {
                     }
                 }
 
-                // 用挂起点等 MQTT 回调，避免忙等
-                val result = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                // 用带超时的挂起点等 MQTT 回调，并通过 AtomicBoolean 防止多回调重复 resume 崩溃
+                val result = withTimeout(timeoutMs) {
+                    kotlinx.coroutines.suspendCancellableCoroutine<Pair<Int, String>> { cont ->
+                        val resumed = AtomicBoolean(false)
+                        fun completeOnce(status: Int, detail: String) {
+                            if (resumed.compareAndSet(false, true) && cont.isActive) {
+                                cont.resume(status to detail, null)
+                            }
+                        }
 
-                    mqttClient.setCallback(object : MqttCallbackExtended {
+                        client.setCallback(object : MqttCallbackExtended {
 
-                        override fun connectComplete(reconnect: Boolean, serverURI: String?) {
-                            try {
-                                if (!TextUtils.isEmpty(setting.inMessageTopic)) {
-                                    mqttClient.subscribe(setting.inMessageTopic)
+                            override fun connectComplete(reconnect: Boolean, serverURI: String?) {
+                                try {
+                                    if (!TextUtils.isEmpty(setting.inMessageTopic)) {
+                                        client.subscribe(setting.inMessageTopic)
+                                    }
+
+                                    val payload = message.toByteArray(Charset.forName(setting.outCharset))
+                                    client.publish(setting.outMessageTopic, payload, setting.qos, setting.retained)
+
+                                    // 没有 response 期望，直接成功（AtomicBoolean 避免与 deliveryComplete 二次 resume）
+                                    if (setting.response.isEmpty() || setting.retained) {
+                                        completeOnce(2, "MQTT sent")
+                                    }
+                                } catch (e: Exception) {
+                                    completeOnce(0, e.message ?: e.toString())
                                 }
+                            }
 
-                                val payload = message.toByteArray(Charset.forName(setting.outCharset))
-                                mqttClient.publish(setting.outMessageTopic, payload, setting.qos, setting.retained)
+                            override fun messageArrived(topic: String?, msg: MqttMessage?) {
+                                try {
+                                    val text = msg?.payload?.toString(Charset.forName(setting.inCharset)).orEmpty()
+                                    val status =
+                                        if (setting.response.isNotEmpty() && !text.contains(setting.response)) 0
+                                        else 2
+                                    completeOnce(status, text)
+                                } catch (e: Exception) {
+                                    completeOnce(0, e.message ?: e.toString())
+                                }
+                            }
 
-                                // 没有 response 期望，直接成功
+                            override fun deliveryComplete(token: IMqttDeliveryToken?) {
+                                // 如果没有订阅回包，这里兜底
                                 if (setting.response.isEmpty() || setting.retained) {
-                                    cont.resume(2 to "MQTT sent", null)
+                                    completeOnce(2, "deliveryComplete")
                                 }
-
-                            } catch (e: Exception) {
-                                cont.resume(0 to e.message.orEmpty(), null)
                             }
-                        }
 
-                        override fun messageArrived(topic: String?, msg: MqttMessage?) {
-                            val text = msg?.payload?.toString(Charset.forName(setting.inCharset)).orEmpty()
-                            val status =
-                                if (setting.response.isNotEmpty() && !text.contains(setting.response)) 0
-                                else 2
-
-                            cont.resume(status to text, null)
-                        }
-
-                        override fun deliveryComplete(token: IMqttDeliveryToken?) {
-                            // 如果没有订阅回包，这里兜底
-                            if (setting.response.isEmpty() || setting.retained) {
-                                cont.resume(2 to "deliveryComplete", null)
+                            override fun connectionLost(cause: Throwable?) {
+                                completeOnce(0, cause?.message ?: "MQTT connection lost")
                             }
-                        }
+                        })
 
-                        override fun connectionLost(cause: Throwable?) {
-                            cont.resume(0 to (cause?.message ?: "MQTT connection lost"), null)
-                        }
-                    })
-
-                    mqttClient.connect(options)
+                        client.connect(options)
+                    }
                 }
 
                 SendUtils.updateLogs(logId, result.first, result.second)
                 SendUtils.senderLogic(result.first, msgInfo, rule, senderIndex, msgId)
 
-            } catch (e: Exception) {
-                SendUtils.updateLogs(logId, 0, e.message ?: "")
+            } catch (e: TimeoutCancellationException) {
+                SendUtils.updateLogs(logId, 0, "MQTT timeout after ${timeoutMs}ms")
                 SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
-
+            } catch (e: Exception) {
+                SendUtils.updateLogs(logId, 0, e.message ?: e.toString())
+                SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
             } finally {
-                try {
-                    if (mqttClient.isConnected) {
-                        mqttClient.disconnect()
+                runCatching {
+                    if (mqttClient?.isConnected == true) {
+                        mqttClient.disconnectForcibly(1000L, 1000L)
                     }
-                } catch (_: Exception) {
+                }
+                runCatching {
+                    mqttClient?.close()
                 }
             }
         }

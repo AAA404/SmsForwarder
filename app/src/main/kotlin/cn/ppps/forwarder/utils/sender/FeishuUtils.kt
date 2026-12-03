@@ -11,6 +11,7 @@ import cn.ppps.forwarder.utils.SendUtils
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.interceptor.LoggingInterceptor
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
@@ -101,12 +102,10 @@ class FeishuUtils private constructor() {
             }
 
             val requestUrl = setting.webhook
-            Log.i(TAG, "requestUrl:$requestUrl")
 
             val msgMap: MutableMap<String, Any> = mutableMapOf()
             val timestamp = System.currentTimeMillis() / 1000
             val stringToSign = "$timestamp\n" + setting.secret
-            Log.i(TAG, "stringToSign = $stringToSign")
 
             //使用HmacSHA256算法计算签名
             val mac = Mac.getInstance("HmacSHA256")
@@ -127,15 +126,21 @@ class FeishuUtils private constructor() {
                     requestMsg = Gson().toJson(msgMap).replace("\"{{CARD_BODY}}\"", buildMsg(title, content, from, msgInfo.date, atLarkMd))
                 } else {
                     val msgTime = jsonInnerStr(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(msgInfo.date))
-                    msgMap["card"] = msgInfo.getContentFromJson(
-                        setting.messageCard.trimIndent()
-                            .replace("{{MSG_TITLE}}", jsonInnerStr(title))
-                            .replace("{{MSG_TIME}}", msgTime)
-                            .replace("{{MSG_FROM}}", jsonInnerStr(from))
-                            .replace("{{MSG_CONTENT}}", jsonInnerStr(if (atLarkMd.isNotEmpty()) "$atLarkMd\n$content" else content)),
-                        rule?.title ?: ""
-                    )
-                    requestMsg = Gson().toJson(msgMap)
+                    // 先展开 MsgInfo 模板标签，再填入已转义的 {{MSG_*}}，防止消息正文二次模板注入；
+                    // 并解析为 JSON 对象嵌入 card 字段，避免被双重序列化成字符串
+                    val cardJson = msgInfo.getContentFromJson(setting.messageCard.trimIndent(), rule?.title ?: "")
+                        .replace("{{MSG_TITLE}}", jsonInnerStr(title))
+                        .replace("{{MSG_TIME}}", msgTime)
+                        .replace("{{MSG_FROM}}", jsonInnerStr(from))
+                        .replace("{{MSG_CONTENT}}", jsonInnerStr(if (atLarkMd.isNotEmpty()) "$atLarkMd\n$content" else content))
+                    val parsedCard = runCatching { JsonParser.parseString(cardJson) }.getOrNull()
+                    if (parsedCard != null && parsedCard.isJsonObject) {
+                        msgMap["card"] = parsedCard
+                        requestMsg = Gson().toJson(msgMap)
+                    } else {
+                        msgMap["card"] = "{{CARD_BODY}}"
+                        requestMsg = Gson().toJson(msgMap).replace("\"{{CARD_BODY}}\"", cardJson)
+                    }
                 }
             } else {
                 msgMap["msg_type"] = "text"
@@ -145,7 +150,6 @@ class FeishuUtils private constructor() {
                 msgMap["content"] = contentMap
                 requestMsg = Gson().toJson(msgMap)
             }
-            Log.i(TAG, "requestMsg:$requestMsg")
 
             XHttp.post(requestUrl)
                 .upJson(requestMsg)
@@ -167,7 +171,7 @@ class FeishuUtils private constructor() {
                     override fun onSuccess(response: String) {
                         Log.i(TAG, response)
 
-                        val resp = Gson().fromJson(response, FeishuResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, FeishuResult::class.java) }.getOrNull()
                         val status = if (resp?.code == 0L) 2 else 0
                         SendUtils.updateLogs(logId, status, response)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)

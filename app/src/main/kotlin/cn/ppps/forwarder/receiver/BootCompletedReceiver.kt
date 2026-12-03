@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import cn.ppps.forwarder.App
-import cn.ppps.forwarder.activity.MainActivity
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.root.RootKeepAliveManager
@@ -29,30 +28,24 @@ class BootCompletedReceiver : BroadcastReceiver() {
         if (rootConfig.enabled) {
             val pendingResult = goAsync()
             val scope = (appContext as? App)?.applicationScope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            scope.launch(Dispatchers.IO) {
+            // 在应用级作用域中独立运行开机保活脚本，避免 goAsync 8s 窗口结束时强杀正在执行的 12s su 脚本
+            val applyJob = scope.launch(Dispatchers.IO) {
                 try {
-                    withTimeoutOrNull(8_000L) {
-                        RootKeepAliveManager.onBootCompleted(appContext, rootConfig)
-                    }
+                    RootKeepAliveManager.onBootCompleted(appContext, rootConfig)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
                     Log.e(TAG, "Root后台保活开机启动失败: ${t.message}")
+                }
+            }
+            scope.launch(Dispatchers.IO) {
+                try {
+                    withTimeoutOrNull(8_000L) {
+                        applyJob.join()
+                    }
                 } finally {
                     pendingResult.finish()
                 }
-            }
-        }
-
-        if (action == Intent.ACTION_BOOT_COMPLETED) {
-            try {
-                Log.d(TAG, "强制重启APP一次")
-                val intent1 = Intent(context, MainActivity::class.java)
-                intent1.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                context.startActivity(intent1)
-            } catch (e: Exception) {
-                e.printStackTrace()
-                Log.e(TAG, "强制重启APP失败:${e.message}")
             }
         }
     }

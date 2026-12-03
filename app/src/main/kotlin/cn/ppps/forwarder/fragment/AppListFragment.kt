@@ -37,9 +37,10 @@ class AppListFragment : BaseFragment<FragmentAppListBinding?>() {
 
     private val TAG: String = AppListFragment::class.java.simpleName
     private var appListAdapter: AppListAdapter? = null
+    private var hasRequestedAppList = false
     private val appListObserver = Observer { it: String ->
         Log.d(TAG, "EVENT_LOAD_APP_LIST: $it")
-        refreshVisibleApps(false)
+        refreshVisibleApps(forceRefresh = false, allowRequest = false)
     }
     private var currentType: String = "user"
 
@@ -72,7 +73,7 @@ class AppListFragment : BaseFragment<FragmentAppListBinding?>() {
             val nextType = if (checkedId == R.id.chip_app_system) "system" else "user"
             if (nextType != currentType) {
                 currentType = nextType
-                refreshVisibleApps(false)
+                refreshVisibleApps(forceRefresh = false, allowRequest = !hasRequestedAppList)
                 b.refreshLayout.finishRefresh()
                 b.recyclerView.scrollToPosition(0)
             }
@@ -82,7 +83,7 @@ class AppListFragment : BaseFragment<FragmentAppListBinding?>() {
     override fun initListeners() {
         val b = binding ?: return
         b.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
-            refreshVisibleApps(true)
+            refreshVisibleApps(forceRefresh = true, allowRequest = true)
             refreshLayout.finishRefresh(600)
         }
 
@@ -94,34 +95,39 @@ class AppListFragment : BaseFragment<FragmentAppListBinding?>() {
         }
 
         b.refreshLayout.setDisableContentWhenRefresh(true)
-        refreshVisibleApps(false)
+        refreshVisibleApps(forceRefresh = false, allowRequest = true)
         b.refreshLayout.finishRefresh()
-        LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).observeStickyForever(appListObserver)
+        LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).observe(viewLifecycleOwner, appListObserver)
     }
 
     override fun onDestroyView() {
-        LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).removeObserver(appListObserver)
         appListAdapter?.recycle()
         super.onDestroyView()
     }
 
-    private fun refreshVisibleApps(forceRefresh: Boolean) {
-        val list = getAppsList(forceRefresh)
+    private fun refreshVisibleApps(forceRefresh: Boolean, allowRequest: Boolean) {
+        if (!isAdded || binding == null) return
+        val list = getAppsList(forceRefresh, allowRequest)
         appListAdapter?.refresh(list)
         binding?.layoutEmpty?.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun getAppsList(refresh: Boolean): MutableList<AppInfo> {
-        if (refresh || (currentType == "user" && App.UserAppList.isEmpty()) || (currentType == "system" && App.SystemAppList.isEmpty())) {
+    private fun getAppsList(refresh: Boolean, allowRequest: Boolean): MutableList<AppInfo> {
+        val needLoad = refresh ||
+            (currentType == "user" && App.UserAppList.isEmpty()) ||
+            (currentType == "system" && App.SystemAppList.isEmpty())
+        if (allowRequest && needLoad) {
+            hasRequestedAppList = true
             XXPermissions.with(this)
                 .permission(PermissionLists.getGetInstalledAppsPermission())
                 .request(object : OnPermissionCallback {
                     override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
+                        if (!isAdded || binding == null) return
                         val allGranted = deniedList.isEmpty()
                         if (!allGranted) {
                             val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
                             if (doNotAskAgain) {
-                                XXPermissions.startPermissionActivity(XUI.getContext(), deniedList)
+                                XXPermissions.startPermissionActivity(requireContext(), deniedList)
                             }
                             XToastUtils.error(R.string.tips_get_installed_apps)
                             return

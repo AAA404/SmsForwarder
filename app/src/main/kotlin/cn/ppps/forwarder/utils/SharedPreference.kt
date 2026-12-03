@@ -3,6 +3,9 @@ package cn.ppps.forwarder.utils
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.*
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
@@ -12,6 +15,32 @@ class SharedPreference<T>(private val name: String, private val default: T) : Re
 
     companion object {
         lateinit var preference: SharedPreferences
+
+        private const val JSON_EXPORT_PREFIX = "JSON_V1:"
+
+        private val ALLOWED_DESERIALIZATION_CLASSES: Set<String> = setOf(
+            "java.util.HashMap",
+            "java.util.LinkedHashMap",
+            "java.util.TreeMap",
+            "java.util.Collections\$UnmodifiableMap",
+            "java.util.Collections\$SingletonMap",
+            "java.util.Collections\$EmptyMap",
+            "java.util.HashSet",
+            "java.util.LinkedHashSet",
+            "java.util.ArrayList",
+            "java.util.Collections\$UnmodifiableSet",
+            "java.util.Collections\$EmptySet",
+            "java.lang.String",
+            "java.lang.Boolean",
+            "java.lang.Byte",
+            "java.lang.Short",
+            "java.lang.Integer",
+            "java.lang.Long",
+            "java.lang.Float",
+            "java.lang.Double",
+            "java.lang.Number",
+            "java.lang.Object",
+        )
 
         fun init(context: Context) {
             preference = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -31,15 +60,52 @@ class SharedPreference<T>(private val name: String, private val default: T) : Re
         //根据key删除存储数据
         fun clearPreference(key: String) = preference.edit().remove(key).commit()
 
-        //导出全部数据
+        //导出全部数据（使用类型安全 JSON 格式，避免 Java 反序列化风险）
         fun exportPreference(): String {
-            return serialize(preference.all)
+            return exportMapToJson(preference.all)
         }
 
-        //导入全部数据
+        //预解析备份配置数据（支持新版 JSON_V1 及受白名单限制的旧版 Java 序列化格式）
+        fun parseImportData(data: String): Map<String, Any> {
+            if (data.isBlank()) return emptyMap()
+            return if (data.startsWith(JSON_EXPORT_PREFIX)) {
+                importMapFromJson(data)
+            } else {
+                val obj = deSerialization<Any>(data)
+                if (obj !is Map<*, *>) {
+                    throw IllegalArgumentException("Invalid settings payload: expected Map")
+                }
+                val result = LinkedHashMap<String, Any>()
+                for ((k, v) in obj) {
+                    if (k is String && v != null) {
+                        result[k] = v
+                    }
+                }
+                result
+            }
+        }
+
+        //导入全部数据（支持新版 JSON_V1 与旧版白名单反序列化）
         fun importPreference(data: String) {
-            val map = deSerialization<Map<String, Any>>(data)
+            val map = parseImportData(data)
             val editor = preference.edit()
+            writeMapToEditor(editor, map)
+            editor.apply()
+        }
+
+        //原子替换全部配置并在同一 Editor 中写入覆盖项（如保留设备名/SIM 备注与关闭 Root 保活）
+        fun replaceAllPreferences(
+            map: Map<String, Any>,
+            overrides: (SharedPreferences.Editor) -> Unit = {}
+        ) {
+            val editor = preference.edit()
+            editor.clear()
+            writeMapToEditor(editor, map)
+            overrides(editor)
+            editor.commit()
+        }
+
+        private fun writeMapToEditor(editor: SharedPreferences.Editor, map: Map<String, Any>) {
             for ((key, value) in map) {
                 when (value) {
                     is Long -> editor.putLong(key, value)
@@ -47,10 +113,105 @@ class SharedPreference<T>(private val name: String, private val default: T) : Re
                     is String -> editor.putString(key, value)
                     is Boolean -> editor.putBoolean(key, value)
                     is Float -> editor.putFloat(key, value)
-                    else -> editor.putString(key, serialize(value))
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    else -> editor.putString(key, value.toString())
                 }
             }
-            editor.apply()
+        }
+
+        internal fun exportMapToJson(map: Map<String, *>): String {
+            val root = JsonObject()
+            for ((key, value) in map) {
+                if (value == null) continue
+                val entry = JsonObject()
+                when (value) {
+                    is Long -> {
+                        entry.addProperty("t", "L")
+                        entry.addProperty("v", value)
+                    }
+
+                    is Int -> {
+                        entry.addProperty("t", "I")
+                        entry.addProperty("v", value)
+                    }
+
+                    is String -> {
+                        entry.addProperty("t", "S")
+                        entry.addProperty("v", value)
+                    }
+
+                    is Boolean -> {
+                        entry.addProperty("t", "B")
+                        entry.addProperty("v", value)
+                    }
+
+                    is Float -> {
+                        entry.addProperty("t", "F")
+                        entry.addProperty("v", value)
+                    }
+
+                    is Set<*> -> {
+                        entry.addProperty("t", "SS")
+                        val arr = JsonArray()
+                        for (item in value) {
+                            if (item is String) arr.add(item)
+                        }
+                        entry.add("v", arr)
+                    }
+
+                    else -> {
+                        entry.addProperty("t", "S")
+                        entry.addProperty("v", value.toString())
+                    }
+                }
+                root.add(key, entry)
+            }
+            return JSON_EXPORT_PREFIX + root.toString()
+        }
+
+        internal fun importMapFromJson(data: String): Map<String, Any> {
+            val json = data.removePrefix(JSON_EXPORT_PREFIX)
+            val parsed = JsonParser.parseString(json)
+            if (!parsed.isJsonObject) {
+                throw IllegalArgumentException("Invalid JSON_V1 settings payload")
+            }
+            val result = LinkedHashMap<String, Any>()
+            val root = parsed.asJsonObject
+            for ((key, elem) in root.entrySet()) {
+                if (!elem.isJsonObject) continue
+                val entry = elem.asJsonObject
+                val type = entry.get("t")?.takeIf { it.isJsonPrimitive }?.asString ?: continue
+                val valueElem = entry.get("v") ?: continue
+                when (type) {
+                    "L" -> if (valueElem.isJsonPrimitive) result[key] = valueElem.asLong
+                    "I" -> if (valueElem.isJsonPrimitive) result[key] = valueElem.asInt
+                    "S" -> if (valueElem.isJsonPrimitive) result[key] = valueElem.asString
+                    "B" -> if (valueElem.isJsonPrimitive) result[key] = valueElem.asBoolean
+                    "F" -> if (valueElem.isJsonPrimitive) result[key] = valueElem.asFloat
+                    "SS" -> if (valueElem.isJsonArray) {
+                        val set = LinkedHashSet<String>()
+                        for (item in valueElem.asJsonArray) {
+                            if (item.isJsonPrimitive) set.add(item.asString)
+                        }
+                        result[key] = set
+                    }
+                }
+            }
+            return result
+        }
+
+        private class AllowlistedObjectInputStream(input: InputStream) : ObjectInputStream(input) {
+            override fun resolveClass(desc: ObjectStreamClass): Class<*> {
+                val className = desc.name
+                if (className !in ALLOWED_DESERIALIZATION_CLASSES) {
+                    throw InvalidClassException(className, "Disallowed class in preference deserialization")
+                }
+                return super.resolveClass(desc)
+            }
+
+            override fun resolveProxyClass(interfaces: Array<out String>): Class<*> {
+                throw InvalidClassException("Proxy classes are not allowed in preference deserialization")
+            }
         }
 
         /**
@@ -58,38 +219,31 @@ class SharedPreference<T>(private val name: String, private val default: T) : Re
          * @throws IOException
          */
         @Throws(IOException::class)
-        private fun <T> serialize(obj: T): String {
-            val byteArrayOutputStream = ByteArrayOutputStream()
-            val objectOutputStream = ObjectOutputStream(
-                byteArrayOutputStream
-            )
-            objectOutputStream.writeObject(obj)
-            var serStr = byteArrayOutputStream.toString("ISO-8859-1")
-            serStr = java.net.URLEncoder.encode(serStr, "UTF-8")
-            objectOutputStream.close()
-            byteArrayOutputStream.close()
-            return serStr
+        internal fun <T> serialize(obj: T): String {
+            ByteArrayOutputStream().use { byteArrayOutputStream ->
+                ObjectOutputStream(byteArrayOutputStream).use { objectOutputStream ->
+                    objectOutputStream.writeObject(obj)
+                    objectOutputStream.flush()
+                }
+                val serStr = byteArrayOutputStream.toString("ISO-8859-1")
+                return java.net.URLEncoder.encode(serStr, "UTF-8")
+            }
         }
 
         /**
-         * 反序列化对象
+         * 反序列化对象（仅允许基础集合与原始类型白名单）
          * @param str
          * @throws IOException
          * @throws ClassNotFoundException
          */
         @Throws(IOException::class, ClassNotFoundException::class)
-        private fun <T> deSerialization(str: String): T {
+        internal fun <T> deSerialization(str: String): T {
             val redStr = java.net.URLDecoder.decode(str, "UTF-8")
-            val byteArrayInputStream = ByteArrayInputStream(
-                redStr.toByteArray(charset("ISO-8859-1"))
-            )
-            val objectInputStream = ObjectInputStream(
-                byteArrayInputStream
-            )
-            val obj = objectInputStream.readObject() as T
-            objectInputStream.close()
-            byteArrayInputStream.close()
-            return obj
+            ByteArrayInputStream(redStr.toByteArray(charset("ISO-8859-1"))).use { byteArrayInputStream ->
+                AllowlistedObjectInputStream(byteArrayInputStream).use { objectInputStream ->
+                    return objectInputStream.readObject() as T
+                }
+            }
         }
     }
 

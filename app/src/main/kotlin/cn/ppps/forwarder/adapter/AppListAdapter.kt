@@ -4,7 +4,6 @@ import android.widget.ImageView
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.base.broccoli.BroccoliRecyclerAdapter
 import cn.ppps.forwarder.utils.AppInfo
-import cn.ppps.forwarder.utils.AppUtils
 import cn.ppps.forwarder.utils.PlaceholderHelper
 import com.xuexiang.xui.adapter.recyclerview.RecyclerViewHolder
 import com.xuexiang.xui.widget.imageview.ImageLoader
@@ -15,7 +14,7 @@ class AppListAdapter(
      * 是否是加载占位
      */
     private val mIsAnim: Boolean,
-) : BroccoliRecyclerAdapter<AppInfo?>(AppUtils.getAppsInfo()) {
+) : BroccoliRecyclerAdapter<AppInfo?>(emptyList()) {
 
     override fun getItemLayoutId(viewType: Int): Int {
         return R.layout.adapter_app_list_item

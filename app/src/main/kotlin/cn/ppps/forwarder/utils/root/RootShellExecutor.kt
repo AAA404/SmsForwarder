@@ -11,9 +11,11 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
@@ -121,13 +123,29 @@ class RootShellExecutor(
                 )
             }
 
-            val stdoutFuture = streamExecutor.submit(Callable {
-                readStreamBounded(process.inputStream, maxOutputBytes)
-            })
-            val stderrFuture = streamExecutor.submit(Callable {
-                readStreamBounded(process.errorStream, maxOutputBytes)
-            })
-            val waitFuture = streamExecutor.submit(Callable { process.waitFor() })
+            val stdoutFuture: Future<String>
+            val stderrFuture: Future<String>
+            val waitFuture: Future<Int>
+            try {
+                stdoutFuture = streamExecutor.submit(Callable {
+                    readStreamBounded(process.inputStream, maxOutputBytes)
+                })
+                stderrFuture = streamExecutor.submit(Callable {
+                    readStreamBounded(process.errorStream, maxOutputBytes)
+                })
+                waitFuture = streamExecutor.submit(Callable { process.waitFor() })
+            } catch (e: RejectedExecutionException) {
+                destroyProcessQuietly(process)
+                closeQuietly(process.inputStream)
+                closeQuietly(process.errorStream)
+                closeQuietly(process.outputStream)
+                return@withContext ShellResult(
+                    exitCode = -1,
+                    stdout = "",
+                    stderr = "",
+                    error = "Root shell pool busy: ${e.message ?: e.javaClass.simpleName}"
+                )
+            }
 
             try {
                 try {
@@ -159,6 +177,10 @@ class RootShellExecutor(
             } catch (e: TimeoutException) {
                 waitFuture.cancel(true)
                 destroyProcessQuietly(process)
+                // Close pipes BEFORE draining so blocked InputStream.read() returns buffered bytes immediately.
+                closeQuietly(process.inputStream)
+                closeQuietly(process.errorStream)
+                closeQuietly(process.outputStream)
                 val stdout = collectOutput(stdoutFuture, TIMEOUT_DRAIN_GRACE_MS)
                 val stderr = collectOutput(stderrFuture, TIMEOUT_DRAIN_GRACE_MS)
                 ShellResult(
@@ -171,6 +193,9 @@ class RootShellExecutor(
             } catch (e: CancellationException) {
                 waitFuture.cancel(true)
                 destroyProcessQuietly(process)
+                closeQuietly(process.inputStream)
+                closeQuietly(process.errorStream)
+                closeQuietly(process.outputStream)
                 stdoutFuture.cancel(true)
                 stderrFuture.cancel(true)
                 throw e
@@ -178,6 +203,9 @@ class RootShellExecutor(
                 Thread.currentThread().interrupt()
                 waitFuture.cancel(true)
                 destroyProcessQuietly(process)
+                closeQuietly(process.inputStream)
+                closeQuietly(process.errorStream)
+                closeQuietly(process.outputStream)
                 stdoutFuture.cancel(true)
                 stderrFuture.cancel(true)
                 ShellResult(
@@ -189,6 +217,9 @@ class RootShellExecutor(
             } catch (e: Throwable) {
                 waitFuture.cancel(true)
                 destroyProcessQuietly(process)
+                closeQuietly(process.inputStream)
+                closeQuietly(process.errorStream)
+                closeQuietly(process.outputStream)
                 val stdout = collectOutput(stdoutFuture, TIMEOUT_DRAIN_GRACE_MS)
                 val stderr = collectOutput(stderrFuture, TIMEOUT_DRAIN_GRACE_MS)
                 ShellResult(
@@ -213,9 +244,8 @@ class RootShellExecutor(
 
         for (candidate in knownSuPaths) {
             try {
-                if (File(candidate).exists()) {
-                    return processStarter(listOf(candidate))
-                }
+                // Invoke directly without gating on File.exists() so KernelSU / APatch stat()-hidden su still works.
+                return processStarter(listOf(candidate))
             } catch (_: IOException) {
                 // Try next known candidate path.
             } catch (_: SecurityException) {
@@ -291,13 +321,25 @@ class RootShellExecutor(
             "/data/adb/ap/bin/su"
         )
 
+        private const val STREAM_CORE_THREADS = 12
+        private const val STREAM_MAX_THREADS = 24
+        private const val STREAM_KEEP_ALIVE_SECONDS = 60L
+        private const val STREAM_QUEUE_CAPACITY = 64
+
         private val threadCounter = AtomicInteger(1)
-        private val streamExecutor: ExecutorService = Executors.newCachedThreadPool(
+        private val streamExecutor: ExecutorService = ThreadPoolExecutor(
+            STREAM_CORE_THREADS,
+            STREAM_MAX_THREADS,
+            STREAM_KEEP_ALIVE_SECONDS,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue(STREAM_QUEUE_CAPACITY),
             ThreadFactory { runnable ->
                 Thread(runnable, "RootShell-IO-${threadCounter.getAndIncrement()}").apply {
                     isDaemon = true
                 }
             }
-        )
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
     }
 }

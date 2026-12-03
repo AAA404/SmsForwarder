@@ -7,6 +7,7 @@ import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.result.FeishuAppResult
 import cn.ppps.forwarder.entity.setting.FeishuAppSetting
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.SendDispatcher
 import cn.ppps.forwarder.utils.SendUtils
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.SharedPreference
@@ -15,13 +16,18 @@ import com.google.gson.Gson
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
+import com.xuexiang.xutil.XUtil
 import com.xuexiang.xutil.resource.ResUtils.getString
+import com.xuexiang.xutil.security.CipherUtils
 
 //飞书企业应用
 class FeishuAppUtils private constructor() {
     companion object {
 
         private val TAG: String = FeishuAppUtils::class.java.simpleName
+
+        private fun tokenCacheKey(setting: FeishuAppSetting): String =
+            CipherUtils.md5("${setting.appId}|${setting.appSecret}")
 
         fun sendMsg(
             setting: FeishuAppSetting,
@@ -31,9 +37,9 @@ class FeishuAppUtils private constructor() {
             logId: Long = 0L,
             msgId: Long = 0L
         ) {
-
-            var accessToken: String by SharedPreference("feishu_access_token_" + setting.appId, "")
-            var expiresIn: Long by SharedPreference("feishu_expires_in_" + setting.appId, 0L)
+            val cacheKey = tokenCacheKey(setting)
+            var accessToken: String by SharedPreference("feishu_access_token_$cacheKey", "")
+            var expiresIn: Long by SharedPreference("feishu_expires_in_$cacheKey", 0L)
             if (!TextUtils.isEmpty(accessToken) && expiresIn > System.currentTimeMillis()) {
                 return sendTextMsg(setting, msgInfo, rule, senderIndex, logId, msgId)
             }
@@ -45,12 +51,10 @@ class FeishuAppUtils private constructor() {
             msgMap["app_id"] = setting.appId
             msgMap["app_secret"] = setting.appSecret
             val requestMsg: String = Gson().toJson(msgMap)
-            Log.i(TAG, "requestMsg:$requestMsg")
 
             XHttp.post(requestUrl)
                 .upJson(requestMsg)
                 .keepJson(true)
-                .ignoreHttpsCert()
                 .retryCount(SettingUtils.requestRetryTimes) //超时重试的次数
                 .retryDelay(SettingUtils.requestDelayTime * 1000) //超时重试的延迟时间
                 .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000) //超时重试叠加延时
@@ -66,13 +70,18 @@ class FeishuAppUtils private constructor() {
                     }
 
                     override fun onSuccess(response: String) {
-                        Log.i(TAG, response)
-
-                        val resp = Gson().fromJson(response, FeishuAppResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, FeishuAppResult::class.java) }.getOrNull()
                         if (!TextUtils.isEmpty(resp?.tenant_access_token)) {
-                            accessToken = resp.tenant_access_token.toString()
+                            accessToken = resp!!.tenant_access_token.toString()
                             expiresIn = System.currentTimeMillis() + ((resp.expire ?: 7010) - 120) * 1000L //提前2分钟过期
-                            sendTextMsg(setting, msgInfo, rule, senderIndex, logId, msgId)
+                            SendDispatcher.dispatchIoTask(XUtil.getContext(), "feishu-app:$logId") {
+                                runCatching {
+                                    sendTextMsg(setting, msgInfo, rule, senderIndex, logId, msgId)
+                                }.onFailure { err ->
+                                    SendUtils.updateLogs(logId, 0, err.message ?: err.toString())
+                                    SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
+                                }
+                            }
                         } else {
                             SendUtils.updateLogs(logId, 0, String.format(getString(R.string.request_failed_tips), response))
                             SendUtils.senderLogic(0, msgInfo, rule, senderIndex, msgId)
@@ -110,13 +119,10 @@ class FeishuAppUtils private constructor() {
                 if (TextUtils.isEmpty(setting.messageCard.trim())) {
                     "{\"elements\":[{\"tag\":\"markdown\",\"content\":\"**[{{MSG_TITLE}}]({{MSG_URL}})**\\n --------------\\n{{MSG_CONTENT}}\"}]}".trimIndent().replace("{{MSG_TITLE}}", jsonInnerStr(title)).replace("{{MSG_URL}}", jsonInnerStr("https://github.com/pppscn/SmsForwarder")).replace("{{MSG_CONTENT}}", jsonInnerStr(content))
                 } else {
-                    msgInfo.getContentFromJson(
-                        setting.messageCard.trimIndent()
-                            .replace("{{MSG_TITLE}}", jsonInnerStr(title))
-                            .replace("{{MSG_URL}}", jsonInnerStr("https://github.com/pppscn/SmsForwarder"))
-                            .replace("{{MSG_CONTENT}}", jsonInnerStr(content)),
-                        rule?.title ?: ""
-                    )
+                    msgInfo.getContentFromJson(setting.messageCard.trimIndent(), rule?.title ?: "")
+                        .replace("{{MSG_TITLE}}", jsonInnerStr(title))
+                        .replace("{{MSG_URL}}", jsonInnerStr("https://github.com/pppscn/SmsForwarder"))
+                        .replace("{{MSG_CONTENT}}", jsonInnerStr(content))
                 }
             } else {
                 "{\"text\":\"{{MSG_CONTENT}}\"}".trimIndent().replace("{{MSG_CONTENT}}", jsonInnerStr(content))
@@ -128,11 +134,11 @@ class FeishuAppUtils private constructor() {
             textMsgMap["content"] = msgContent
 
             val requestMsg: String = Gson().toJson(textMsgMap)
-            Log.i(TAG, "requestMsg:$requestMsg")
 
-            val accessToken: String by SharedPreference("feishu_access_token_" + setting.appId, "")
+            val cacheKey = tokenCacheKey(setting)
+            val accessToken: String by SharedPreference("feishu_access_token_$cacheKey", "")
+            var expiresIn: Long by SharedPreference("feishu_expires_in_$cacheKey", 0L)
             XHttp.post(requestUrl).upJson(requestMsg).headers("Authorization", "Bearer $accessToken").keepJson(true)
-                //.ignoreHttpsCert()
                 .retryCount(SettingUtils.requestRetryTimes) //超时重试的次数
                 .retryDelay(SettingUtils.requestDelayTime * 1000) //超时重试的延迟时间
                 .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000) //超时重试叠加延时
@@ -142,6 +148,9 @@ class FeishuAppUtils private constructor() {
 
                     override fun onError(e: ApiException) {
                         Log.e(TAG, e.detailMessage)
+                        if (e.code == 401) {
+                            expiresIn = 0L
+                        }
                         val status = 0
                         SendUtils.updateLogs(logId, status, e.displayMessage)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
@@ -149,11 +158,12 @@ class FeishuAppUtils private constructor() {
 
                     override fun onSuccess(response: String) {
                         Log.i(TAG, response)
-                        //Log.d(TAG, "tlsVersion=" + response.handshake().tlsVersion())
-                        //Log.d(TAG, "cipherSuite=" + response.handshake().cipherSuite().toString())
 
-                        val resp = Gson().fromJson(response, FeishuAppResult::class.java)
+                        val resp = runCatching { Gson().fromJson(response, FeishuAppResult::class.java) }.getOrNull()
                         val status = if (resp?.code == 0L) 2 else 0
+                        if (resp?.code in listOf(99991661L, 99991663L, 99991664L, 99991668L)) {
+                            expiresIn = 0L
+                        }
                         SendUtils.updateLogs(logId, status, response)
                         SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
                     }
