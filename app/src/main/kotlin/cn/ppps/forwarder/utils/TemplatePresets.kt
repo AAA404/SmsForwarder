@@ -432,7 +432,7 @@ object TemplatePresets {
 
         val renderContext = TemplateRenderContext(
             deviceName = { deviceName },
-            appVersion = { "3.5.1" },
+            appVersion = { "3.6.0" },
             callTypeLabel = { ct ->
                 if (isZh) {
                     when (ct) {

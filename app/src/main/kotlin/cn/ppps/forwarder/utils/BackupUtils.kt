@@ -26,6 +26,7 @@ object BackupUtils {
     private val VERSION_COMPAT_MAP: Map<Int, IntRange> = mapOf(
         55 to (54..55),
         56 to (54..56),
+        57 to (54..57),
     )
 
     //判断备份版本是否兼容
