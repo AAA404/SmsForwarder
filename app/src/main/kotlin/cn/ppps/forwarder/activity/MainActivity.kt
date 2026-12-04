@@ -19,11 +19,6 @@ import cn.ppps.forwarder.service.ForegroundService
 import cn.ppps.forwarder.utils.ACTION_START
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
-import cn.ppps.forwarder.utils.XToastUtils
-import com.hjq.permissions.OnPermissionCallback
-import com.hjq.permissions.XXPermissions
-import com.hjq.permissions.permission.PermissionLists
-import com.hjq.permissions.permission.base.IPermission
 import com.jeremyliao.liveeventbus.LiveEventBus
 
 @Suppress("PrivatePropertyName", "unused", "DEPRECATION")
@@ -56,34 +51,20 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
             }
         }
 
-        // 检查通知权限是否获取
-        XXPermissions.with(this)
-            .permission(PermissionLists.getNotificationServicePermission())
-            .permission(PermissionLists.getPostNotificationsPermission())
-            .request(object : OnPermissionCallback {
-                override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                    if (isFinishing || isDestroyed) return
-                    val allGranted = deniedList.isEmpty()
-                    if (!allGranted) {
-                        XToastUtils.error(R.string.tips_notification)
-                        return
-                    }
-                    // 启动前台服务
-                    if (!ForegroundService.isRunning) {
-                        val serviceIntent = Intent(this@MainActivity, ForegroundService::class.java)
-                        serviceIntent.action = ACTION_START
-                        try {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                startForegroundService(serviceIntent)
-                            } else {
-                                startService(serviceIntent)
-                            }
-                        } catch (e: Exception) {
-                            Log.e("MainActivity", "Failed to start ForegroundService: ${e.message}")
-                        }
-                    }
+        // 启动前台服务（不强制要求通知权限，避免关闭通知或 Root 保活场景下每次启动弹窗阻塞）
+        if (!ForegroundService.isRunning) {
+            val serviceIntent = Intent(this, ForegroundService::class.java)
+            serviceIntent.action = ACTION_START
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent)
+                } else {
+                    startService(serviceIntent)
                 }
-            })
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Failed to start ForegroundService: ${e.message}")
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
