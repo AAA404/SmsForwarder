@@ -14,20 +14,6 @@
         <item name="android:paddingEnd">?attr/xui_config_content_spacing_horizontal</item>
     </style>
 
-    <style name="InfoItem" parent="Container">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">50dp</item>
-        <item name="sLeftViewMarginLeft">10dp</item>
-        <item name="sRightViewMarginRight">0dp</item>
-        <item name="sRightIconMarginRight">0dp</item>
-        <item name="sLeftIconMarginLeft">0dp</item>
-        <item name="sLeftTextSize">?attr/xui_config_size_content_text</item>
-        <item name="sLeftTextColor">@color/md_on_surface</item>
-        <item name="sCenterTextColor">@color/md_on_surface</item>
-        <item name="sRightTextColor">@color/md_on_surface_variant</item>
-        <item name="sRightTextSize">?attr/xui_config_size_content_text</item>
-    </style>
-
     <style name="PullDownStyle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
@@ -49,39 +35,31 @@
         <item name="android:background">@color/md_surface_card</item>
     </style>
 
-    <!-- SwitchButton -->
-    <style name="SwitchButtonStyle">
-        <item name="android:paddingStart">5dp</item>
-        <item name="android:paddingEnd">5dp</item>
-        <item name="android:paddingTop">0dp</item>
-        <item name="android:paddingBottom">0dp</item>
-    </style>
-
     <style name="BarStyle">
-        <item name="android:layout_marginTop">8dp</item>
-        <item name="android:layout_marginStart">12dp</item>
-        <item name="android:layout_marginEnd">12dp</item>
-        <item name="android:padding">12dp</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:padding">10dp</item>
         <item name="android:background">@drawable/rounded_background</item>
         <item name="android:gravity">center_vertical</item>
     </style>
 
     <style name="BarStyle.Switch">
-        <item name="android:layout_marginTop">8dp</item>
-        <item name="android:layout_marginStart">12dp</item>
-        <item name="android:layout_marginEnd">12dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">8dp</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">12dp</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
         <item name="android:background">@drawable/rounded_background</item>
         <item name="android:gravity">center_vertical</item>
     </style>
 
     <style name="BarStyle.NoMT">
-        <item name="android:layout_marginStart">12dp</item>
-        <item name="android:layout_marginEnd">12dp</item>
-        <item name="android:padding">12dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:padding">10dp</item>
         <item name="android:background">@drawable/rounded_background</item>
         <item name="android:gravity">center_vertical</item>
     </style>
@@ -89,22 +67,22 @@
     <style name="BarTitleStyle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginStart">16dp</item>
-        <item name="android:layout_marginTop">14dp</item>
-        <item name="android:layout_marginEnd">16dp</item>
+        <item name="android:layout_marginStart">12dp</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:layout_marginEnd">12dp</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:orientation">horizontal</item>
     </style>
 
     <style name="BarTitleStyle.Task">
-        <item name="android:layout_marginTop">20dp</item>
+        <item name="android:layout_marginTop">14dp</item>
     </style>
 
     <style name="insertButtonStyle">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:paddingTop">5dp</item>
-        <item name="android:paddingBottom">5dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
         <item name="android:textColor">@color/md_on_primary_container</item>
         <item name="android:background">@drawable/rounded_button</item>
         <item name="android:gravity">center</item>
@@ -128,10 +106,10 @@
         <item name="android:singleLine">true</item>
         <item name="android:padding">0dp</item>
         <item name="android:layout_margin">0dp</item>
-        <item name="android:drawablePadding">5dp</item>
-        <item name="android:minHeight">30dp</item>
-        <item name="android:minWidth">30dp</item>
-        <item name="android:textSize">@dimen/text_size_small</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:minHeight">28dp</item>
+        <item name="android:minWidth">28dp</item>
+        <item name="android:textSize">12.5sp</item>
         <item name="android:button">@drawable/custom_radio_button</item>
     </style>
 
@@ -141,26 +119,28 @@
         <item name="android:layout_gravity">center_vertical</item>
         <item name="android:singleLine">true</item>
         <item name="android:padding">0dp</item>
-        <item name="android:drawablePadding">5dp</item>
-        <item name="android:minHeight">30dp</item>
-        <item name="android:minWidth">30dp</item>
-        <item name="android:textSize">@dimen/text_size_small</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:minHeight">28dp</item>
+        <item name="android:minWidth">28dp</item>
+        <item name="android:textSize">12.5sp</item>
         <item name="android:layout_marginEnd">5dp</item>
         <item name="android:button">@drawable/custom_radio_button</item>
     </style>
 
     <style name="rg_rb_style_match">
-        <item name="android:layout_marginTop">5dp</item>
+        <item name="android:layout_marginTop">4dp</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">30dp</item>
+        <item name="android:minHeight">28dp</item>
+        <item name="android:textSize">12.5sp</item>
         <item name="android:singleLine">true</item>
         <item name="android:button">@drawable/custom_radio_button</item>
     </style>
 
-    <!-- DayNight override for XUI MaterialEditText (makes clear/password icons visible in Dark Mode) -->
+    <!-- DayNight & compact override for XUI MaterialEditText (makes clear/password icons visible in Dark Mode) -->
     <style name="EditText.Material" tools:override="true">
         <item name="android:paddingStart">0dp</item>
+        <item name="android:textSize">13sp</item>
         <item name="met_baseColor">@color/md_on_surface</item>
         <item name="met_textColor">?attr/xui_config_color_input_text</item>
         <item name="met_textColorHint">?attr/xui_config_color_hint_text</item>
@@ -169,19 +149,7 @@
         <item name="met_helperTextColor">?attr/xui_config_color_error_text</item>
         <item name="met_floatingLabelTextSize">?attr/xui_config_size_edittext_helper_text</item>
         <item name="met_bottomTextSize">?attr/xui_config_size_edittext_helper_text</item>
-        <item name="met_floatingLabelPadding">?attr/xui_config_size_edittext_components_spacing</item>
-    </style>
-
-    <!-- DayNight override for XUI MaterialSpinner across sender fragments -->
-    <style name="Material.SpinnerStyle" parent="@style/Widget.AppCompat.Spinner" tools:override="true">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">?attr/ms_item_height_size</item>
-        <item name="android:textSize">?attr/xui_config_size_spinner_text</item>
-        <item name="android:textColor">@color/md_on_surface</item>
-        <item name="ms_dropdown_height">wrap_content</item>
-        <item name="ms_text_color">@color/md_on_surface</item>
-        <item name="ms_background_selector">@drawable/rounded_background</item>
-        <item name="ms_dropdown_bg">@drawable/rounded_background</item>
+        <item name="met_floatingLabelPadding">4dp</item>
     </style>
 
 </resources>

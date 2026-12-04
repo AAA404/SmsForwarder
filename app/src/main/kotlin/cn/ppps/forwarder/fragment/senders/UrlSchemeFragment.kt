@@ -8,7 +8,9 @@ import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.viewModels
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.gson.Gson
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
@@ -36,8 +38,6 @@ import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
 import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.CompositeDisposable
@@ -54,7 +54,7 @@ class UrlSchemeFragment : BaseFragment<FragmentSendersUrlSchemeBinding?>(), View
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
     private val disposables = CompositeDisposable()
-    private var activeDialog: MaterialDialog? = null
+    private var activeDialog: AlertDialog? = null
 
     @JvmField
     @AutoWired(name = KEY_SENDER_ID)
@@ -91,7 +91,7 @@ class UrlSchemeFragment : BaseFragment<FragmentSendersUrlSchemeBinding?>(), View
         val b = binding ?: return
         //测试按钮增加倒计时，避免重复点击
         mCountDownHelper = CountDownButtonHelper(b.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
+        mCountDownHelper?.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
                 val cur = binding ?: return
                 if (!isAdded) return
@@ -181,11 +181,16 @@ class UrlSchemeFragment : BaseFragment<FragmentSendersUrlSchemeBinding?>(), View
                     }
 
                     activeDialog?.dismiss()
-                    activeDialog = MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
+                    activeDialog = MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.delete_sender_title)
+                        .setMessage(R.string.delete_sender_tips)
+                        .setPositiveButton(R.string.lab_yes) { _, _ ->
+                            viewModel.delete(senderId)
+                            XToastUtils.success(R.string.delete_sender_toast)
+                            popToBack()
+                        }
+                        .setNegativeButton(R.string.lab_no, null)
+                        .show()
                     return
                 }
 

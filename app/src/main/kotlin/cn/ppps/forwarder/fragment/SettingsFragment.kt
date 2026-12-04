@@ -19,7 +19,6 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
 import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -37,8 +36,6 @@ import cn.ppps.forwarder.App
 import cn.ppps.forwarder.BuildConfig
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.activity.MainActivity
-import cn.ppps.forwarder.adapter.spinner.AppListAdapterItem
-import cn.ppps.forwarder.adapter.spinner.AppListSpinnerAdapter
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentSettingsBinding
 import cn.ppps.forwarder.entity.SimInfo
@@ -47,6 +44,7 @@ import cn.ppps.forwarder.receiver.BootCompletedReceiver
 import cn.ppps.forwarder.service.ForegroundService
 import cn.ppps.forwarder.service.NotificationService
 import cn.ppps.forwarder.utils.ACTION_UPDATE_NOTIFICATION
+import cn.ppps.forwarder.utils.AppInfo
 import cn.ppps.forwarder.utils.AppUtils
 import cn.ppps.forwarder.utils.AppUtils.getAppPackageName
 import cn.ppps.forwarder.utils.CacheUtils
@@ -70,7 +68,11 @@ import cn.ppps.forwarder.utils.root.FreezeState
 import cn.ppps.forwarder.utils.root.RootKeepAliveConstants
 import cn.ppps.forwarder.utils.root.RootKeepAliveManager
 import cn.ppps.forwarder.utils.root.RootKeepAliveStatus
+import cn.ppps.forwarder.widget.PickerBottomSheet
+import cn.ppps.forwarder.widget.PickerOption
+import cn.ppps.forwarder.widget.QuietHoursBottomSheet
 import cn.ppps.forwarder.workers.LoadAppListWorker
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipDrawable
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -86,9 +88,6 @@ import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.picker.widget.OptionsPickerView
-import com.xuexiang.xui.widget.picker.widget.builder.OptionsPickerBuilder
-import com.xuexiang.xui.widget.picker.widget.listener.OnOptionsSelectListener
 import com.xuexiang.xutil.XUtil
 import com.xuexiang.xutil.XUtil.getPackageManager
 import com.xuexiang.xutil.file.FileUtils
@@ -128,14 +127,13 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
     private var rootSeekBarDebounceJob: Job? = null
     private var notifyUpdateDebounceJob: Job? = null
     private var activeDialog: AlertDialog? = null
-    private var activePicker: OptionsPickerView<*>? = null
+    private var activeBottomSheet: BottomSheetDialog? = null
 
     // 已安装 App 信息列表
-    private val appListSpinnerList = ArrayList<AppListAdapterItem>()
-    private lateinit var appListSpinnerAdapter: AppListSpinnerAdapter<*>
+    private val installedAppPickerList = ArrayList<AppInfo>()
     private val appListObserver = Observer { it: String ->
         Log.d(TAG, "EVENT_LOAD_APP_LIST: $it")
-        initAppSpinner(allowEnqueue = false)
+        initAppPicker(allowEnqueue = false)
     }
 
     override fun viewBindingInflate(
@@ -224,7 +222,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
     private fun refreshVisibleState() {
         if (!isAdded || binding == null) return
-        initAppSpinner(allowEnqueue = true)
+        initAppPicker(allowEnqueue = true)
         refreshBatteryOptimizationSwitch()
         updateRootExcludeRecentsHint()
         updateAboutSummary()
@@ -248,8 +246,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         // Do NOT cancel rootActionJob: in-flight root apply / disableAndClean must finish cleanly
         activeDialog?.dismiss()
         activeDialog = null
-        runCatching { activePicker?.dismissImmediately() }
-        activePicker = null
+        activeBottomSheet?.dismiss()
+        activeBottomSheet = null
         super.onDestroyView()
     }
 
@@ -260,6 +258,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         b.btnRootRefreshStatus.setOnClickListener(this)
         b.btnRootToggleDetails.setOnClickListener(this)
         b.rowNonRootKeepAlive.setOnClickListener(this)
+        b.rowPickApp.setOnClickListener(this)
         b.btnPreviewExpandToggle.setOnClickListener(this)
         b.btnCustomizeFromPreset.setOnClickListener(this)
         b.rowDuplicateFilter.setOnClickListener(this)
@@ -311,6 +310,10 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                 toggleNonRootSection()
             }
 
+            R.id.row_pick_app -> {
+                showInstalledAppPicker()
+            }
+
             R.id.btn_preview_expand_toggle -> {
                 isPreviewExpanded = !isPreviewExpanded
                 updatePreviewExpandState()
@@ -326,30 +329,19 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
             R.id.row_silent_period -> {
                 val ctx = requireContext()
-                val safeStart = SettingUtils.silentPeriodStart.coerceIn(0, mTimeOption.lastIndex)
-                val safeEnd = SettingUtils.silentPeriodEnd.coerceIn(0, mTimeOption.lastIndex)
-                runCatching { activePicker?.dismissImmediately() }
-                activePicker = OptionsPickerBuilder(ctx, OnOptionsSelectListener { _: View?, options1: Int, options2: Int, _: Int ->
-                    SettingUtils.silentPeriodStart = options1
-                    SettingUtils.silentPeriodEnd = options2
+                activeBottomSheet?.dismiss()
+                activeBottomSheet = QuietHoursBottomSheet.show(
+                    context = ctx,
+                    startIndex = SettingUtils.silentPeriodStart,
+                    endIndex = SettingUtils.silentPeriodEnd,
+                    timeOptions = mTimeOption
+                ) { startIdx, endIdx ->
+                    SettingUtils.silentPeriodStart = startIdx
+                    SettingUtils.silentPeriodEnd = endIdx
                     updateSilentPeriodSummary()
                     val summary = binding?.tvSilentPeriod?.text?.toString().orEmpty()
                     if (summary.isNotEmpty()) XToastUtils.toast(summary)
-                    return@OnOptionsSelectListener false
-                }).setTitleText(getString(R.string.select_time_period))
-                    .setBgColor(ContextCompat.getColor(ctx, R.color.md_surface_container_high))
-                    .setTitleBgColor(ContextCompat.getColor(ctx, R.color.md_surface_container))
-                    .setTitleColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
-                    .setCancelColor(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
-                    .setSubmitColor(ContextCompat.getColor(ctx, R.color.md_primary))
-                    .setDividerColor(ContextCompat.getColor(ctx, R.color.md_outline_variant))
-                    .setTextColorCenter(ContextCompat.getColor(ctx, R.color.md_on_surface))
-                    .setTextColorOut(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
-                    .setSelectOptions(safeStart, safeEnd)
-                    .build<Any>().also {
-                        it.setNPicker(mTimeOption, mTimeOption)
-                        it.show()
-                    }
+                }
             }
 
             R.id.row_retry_policy -> {
@@ -1019,11 +1011,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         @ColorRes textColorRes: Int
     ) {
         val ctx = requireContext()
-        val padH = dpToPx(10)
-        val padV = dpToPx(4)
+        val padH = dpToPx(8)
+        val padV = dpToPx(3)
         val pill = TextView(ctx).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             setTextColor(ContextCompat.getColor(ctx, textColorRes))
             fontFeatureSettings = "tnum"
             setPadding(padH, padV, padH, padV)
@@ -2000,6 +1992,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                 val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
                 WorkManager.getInstance(XUtil.getContext()).enqueue(request)
             }
+            initAppPicker(allowEnqueue = false)
         }
 
         chipLoadUserApp.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
@@ -2014,6 +2007,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                 val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
                 WorkManager.getInstance(XUtil.getContext()).enqueue(request)
             }
+            initAppPicker(allowEnqueue = false)
         }
 
         chipLoadSystemApp.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
@@ -2028,6 +2022,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
                 val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
                 WorkManager.getInstance(XUtil.getContext()).enqueue(request)
             }
+            initAppPicker(allowEnqueue = false)
         }
     }
 
@@ -2355,9 +2350,9 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         }
     }
 
-    // ==================== Installed App Spinner & UI Helpers ====================
+    // ==================== Installed App Picker & UI Helpers ====================
 
-    private fun initAppSpinner(allowEnqueue: Boolean = true) {
+    private fun initAppPicker(allowEnqueue: Boolean = true) {
         val b = binding ?: return
         if (!SettingUtils.enableLoadAppList) {
             b.layoutSpApp.visibility = View.GONE
@@ -2365,6 +2360,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         }
 
         if (App.UserAppList.isEmpty() && App.SystemAppList.isEmpty()) {
+            b.layoutSpApp.visibility = View.GONE
             if (allowEnqueue) {
                 val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
                 WorkManager.getInstance(XUtil.getContext()).enqueue(request)
@@ -2372,36 +2368,73 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             return
         }
 
-        appListSpinnerList.clear()
+        installedAppPickerList.clear()
         if (SettingUtils.enableLoadUserAppList) {
             for (appInfo in App.UserAppList) {
                 if (TextUtils.isEmpty(appInfo.packageName)) continue
-                appListSpinnerList.add(AppListAdapterItem(appInfo.name, appInfo.icon, appInfo.packageName))
+                installedAppPickerList.add(appInfo)
             }
         }
         if (SettingUtils.enableLoadSystemAppList) {
             for (appInfo in App.SystemAppList) {
                 if (TextUtils.isEmpty(appInfo.packageName)) continue
-                appListSpinnerList.add(AppListAdapterItem(appInfo.name, appInfo.icon, appInfo.packageName))
+                installedAppPickerList.add(appInfo)
             }
         }
 
-        if (appListSpinnerList.isEmpty()) return
+        b.layoutSpApp.visibility = if (installedAppPickerList.isEmpty()) View.GONE else View.VISIBLE
+    }
 
-        appListSpinnerAdapter = AppListSpinnerAdapter(appListSpinnerList)
-            .setIsFilterKey(true)
-            .setFilterColor("#EF5362")
-            .setBackgroundSelector(R.drawable.selector_custom_spinner_bg)
-        b.spApp.setAdapter(appListSpinnerAdapter)
-        b.spApp.setOnItemClickListener { _: AdapterView<*>, _: View, position: Int, _: Long ->
-            try {
-                val appInfo = appListSpinnerAdapter.getItemSource(position) as AppListAdapterItem
-                CommonUtils.insertOrReplaceText2Cursor(b.etAppList, appInfo.packageName.toString() + "\n")
-            } catch (e: Exception) {
-                XToastUtils.error(e.message.toString())
+    private fun showInstalledAppPicker() {
+        val b = binding ?: return
+        val ctx = context ?: return
+        if (installedAppPickerList.isEmpty()) {
+            initAppPicker(allowEnqueue = false)
+        }
+        if (installedAppPickerList.isEmpty()) return
+
+        val existingLines = b.etAppList.text?.toString()
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toList()
+            .orEmpty()
+        val addedPackages = existingLines.toSet()
+
+        val options = installedAppPickerList.map { appInfo ->
+            PickerOption(
+                id = appInfo.packageName,
+                title = appInfo.name.ifBlank { appInfo.packageName },
+                subtitle = appInfo.packageName,
+                iconDrawable = appInfo.icon,
+                selected = appInfo.packageName in addedPackages
+            )
+        }
+
+        activeBottomSheet?.dismiss()
+        activeBottomSheet = PickerBottomSheet.show(
+            context = ctx,
+            title = getString(R.string.choose_app),
+            options = options,
+            searchHint = getString(R.string.choose_app_hint),
+            showSearch = true
+        ) { picked ->
+            val currentBinding = binding ?: return@show
+            val pkg = picked.id.trim()
+            if (pkg.isEmpty()) return@show
+            val currentLines = currentBinding.etAppList.text?.toString()
+                ?.lineSequence()
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toMutableList()
+                ?: mutableListOf()
+            if (pkg !in currentLines) {
+                currentLines.add(pkg)
+                val updated = currentLines.joinToString("\n")
+                currentBinding.etAppList.setText(updated)
+                currentBinding.etAppList.setSelection(updated.length)
             }
         }
-        b.layoutSpApp.visibility = View.VISIBLE
     }
 
     private fun createStyledFilterChip(label: String): Chip {
@@ -2412,7 +2445,10 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             text = label
             isCheckable = true
             isClickable = true
+            setEnsureMinTouchTargetSize(false)
+            chipMinHeight = dpToPx(30).toFloat()
             setTextColor(ContextCompat.getColorStateList(ctx, R.color.selector_chip_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
     }
 
@@ -2424,6 +2460,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
             text = label
             isCheckable = false
             isClickable = true
+            setEnsureMinTouchTargetSize(false)
+            chipMinHeight = dpToPx(30).toFloat()
             setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }

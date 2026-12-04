@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.viewModels
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
@@ -34,6 +35,10 @@ import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.mail.OpenKeychainHelper
 import cn.ppps.forwarder.utils.sender.EmailUtils
+import cn.ppps.forwarder.widget.PickerBottomSheet
+import cn.ppps.forwarder.widget.PickerOption
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.gson.Gson
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.XXPermissions
@@ -46,9 +51,6 @@ import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
 import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
 import com.xuexiang.xutil.resource.ResUtils.getStringArray
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
@@ -76,7 +78,8 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
     private val disposables = CompositeDisposable()
-    private var activeDialog: MaterialDialog? = null
+    private var activeDialog: AlertDialog? = null
+    private var activeBottomSheet: BottomSheetDialog? = null
     private var mailType: String = "" //邮箱类型（在 initViews 中初始化，避免构造阶段调用 getString 崩溃）
     private var recipientItemMap: MutableMap<Int, LinearLayout> = mutableMapOf()
     private val downloadPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
@@ -141,17 +144,28 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
         })
 
         val mailTypeArray = getStringArray(R.array.MailType)
-        b.spMailType.setOnItemSelectedListener { _: MaterialSpinner?, position: Int, _: Long, item: Any ->
-            mailType = item.toString()
-            binding?.layoutServiceSetting?.visibility = if (position == mailTypeArray.size - 1) View.VISIBLE else View.GONE
-        }
-        b.spMailType.setOnNothingSelectedListener {
-            mailType = mailTypeArray[mailTypeArray.size - 1]
-            binding?.spMailType?.selectedIndex = mailTypeArray.size - 1
-            binding?.layoutServiceSetting?.visibility = View.VISIBLE
-        }
-        b.spMailType.selectedIndex = mailTypeArray.size - 1
+        val otherMailType = mailTypeArray.lastOrNull() ?: getString(R.string.other_mail_type)
+        mailType = otherMailType
+        b.tvMailTypeValue.text = mailType
         b.layoutServiceSetting.visibility = View.VISIBLE
+        b.spMailType.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            val options = mailTypeArray.mapIndexed { idx, label ->
+                PickerOption(id = idx.toString(), title = label, selected = label == mailType)
+            }
+            activeBottomSheet?.dismiss()
+            activeBottomSheet = PickerBottomSheet.show(
+                context = ctx,
+                title = getString(R.string.email_account),
+                options = options,
+                showSearch = mailTypeArray.size > 6
+            ) { picked ->
+                mailType = picked.title
+                binding?.tvMailTypeValue?.text = mailType
+                val pos = picked.id.toIntOrNull() ?: (mailTypeArray.size - 1)
+                binding?.layoutServiceSetting?.visibility = if (pos == mailTypeArray.size - 1) View.VISIBLE else View.GONE
+            }
+        }
 
         b.rgEncryptionProtocol.setOnCheckedChangeListener { _, checkedId ->
             val cur = binding ?: return@setOnCheckedChangeListener
@@ -245,10 +259,8 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         if (mailType == "other" || mailType == "其他邮箱" || mailType == "其他郵箱") {
                             mailType = getString(R.string.other_mail_type)
                         }
-                        cur.spMailType.setSelectedItem(mailType)
-                        if (mailType != getString(R.string.other_mail_type)) {
-                            cur.layoutServiceSetting.visibility = View.GONE
-                        }
+                        cur.tvMailTypeValue.text = mailType
+                        cur.layoutServiceSetting.visibility = if (mailType == getString(R.string.other_mail_type)) View.VISIBLE else View.GONE
                     }
                     cur.etFromEmail.setText(settingVo.fromEmail)
                     cur.etPwd.setText(settingVo.pwd)
@@ -337,16 +349,15 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                     }
 
                     activeDialog?.dismiss()
-                    activeDialog = MaterialDialog.Builder(requireContext())
-                        .title(R.string.delete_sender_title)
-                        .content(R.string.delete_sender_tips)
-                        .positiveText(R.string.lab_yes)
-                        .negativeText(R.string.lab_no)
-                        .onPositive { _: MaterialDialog?, _: DialogAction? ->
+                    activeDialog = MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.delete_sender_title)
+                        .setMessage(R.string.delete_sender_tips)
+                        .setPositiveButton(R.string.lab_yes) { _, _ ->
                             viewModel.delete(senderId)
                             XToastUtils.success(R.string.delete_sender_toast)
                             popToBack()
                         }
+                        .setNegativeButton(R.string.lab_no, null)
                         .show()
                     return
                 }
@@ -624,17 +635,19 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
                         return
                     }
                     activeDialog?.dismiss()
-                    activeDialog = MaterialDialog.Builder(act)
-                        .title(getString(R.string.keystore_base64))
-                        .content(String.format(getString(R.string.root_directory), downloadPath))
-                        .items(fileList)
-                        .itemsCallbackSingleChoice(0) { _: MaterialDialog?, _: View?, _: Int, text: CharSequence ->
-                            val webPath = "$downloadPath/$text"
-                            etKeyStore.setText(convertCertToBase64String(webPath))
-                            true // allow selection
+                    var selectedIndex = 0
+                    val items = fileList.toTypedArray()
+                    activeDialog = MaterialAlertDialogBuilder(act)
+                        .setTitle("${getString(R.string.keystore_base64)} (${File(downloadPath).name})")
+                        .setSingleChoiceItems(items, 0) { _, which ->
+                            selectedIndex = which
                         }
-                        .positiveText(R.string.select)
-                        .negativeText(R.string.cancel)
+                        .setPositiveButton(R.string.select) { _, _ ->
+                            val pickedName = items.getOrNull(selectedIndex) ?: return@setPositiveButton
+                            val webPath = "$downloadPath/$pickedName"
+                            etKeyStore.setText(convertCertToBase64String(webPath))
+                        }
+                        .setNegativeButton(R.string.cancel, null)
                         .show()
                 }
             })
@@ -754,6 +767,8 @@ class EmailFragment : BaseFragment<FragmentSendersEmailBinding?>(), View.OnClick
         disposables.clear()
         activeDialog?.dismiss()
         activeDialog = null
+        activeBottomSheet?.dismiss()
+        activeBottomSheet = null
         recipientItemMap.clear()
         mCountDownHelper?.recycle()
         mCountDownHelper = null

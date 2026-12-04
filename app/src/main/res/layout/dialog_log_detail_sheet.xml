@@ -6,15 +6,15 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:paddingBottom="16dp">
+    android:paddingBottom="12dp">
 
     <!-- Drag Handle -->
     <View
-        android:layout_width="36dp"
+        android:layout_width="32dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="12dp"
-        android:layout_marginBottom="12dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="10dp"
         android:background="@drawable/bg_sheet_handle" />
 
     <androidx.core.widget.NestedScrollView
@@ -26,9 +26,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="8dp">
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp">
 
             <!-- Sheet Header: Category + SIM + Exact Time -->
             <LinearLayout
@@ -43,12 +43,12 @@
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_pill_badge"
                     android:backgroundTint="@color/cat_sms_container"
-                    android:paddingStart="10dp"
-                    android:paddingTop="3dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="3dp"
+                    android:paddingStart="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="2dp"
                     android:textColor="@color/cat_sms_on"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     android:textStyle="bold"
                     tools:text="短信" />
 
@@ -56,15 +56,15 @@
                     android:id="@+id/tv_detail_sim"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="5dp"
                     android:background="@drawable/bg_pill_badge"
                     android:backgroundTint="@color/md_surface_inner_block"
-                    android:paddingStart="8dp"
-                    android:paddingTop="3dp"
-                    android:paddingEnd="8dp"
-                    android:paddingBottom="3dp"
+                    android:paddingStart="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="2dp"
                     android:textColor="@color/md_on_surface_variant"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     android:visibility="gone"
                     tools:text="SIM1_移动"
                     tools:visibility="visible" />
@@ -80,7 +80,7 @@
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="tnum"
                     android:textColor="@color/md_on_surface_variant"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     tools:text="2026-12-04 09:41:00" />
 
             </LinearLayout>
@@ -90,10 +90,10 @@
                 android:id="@+id/tv_detail_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="8dp"
                 android:textColor="@color/md_on_surface"
                 android:textIsSelectable="true"
-                android:textSize="17sp"
+                android:textSize="15sp"
                 android:textStyle="bold"
                 tools:text="微信 · 李明" />
 
@@ -104,7 +104,7 @@
                 android:layout_marginTop="2dp"
                 android:textColor="@color/md_on_surface_variant"
                 android:textIsSelectable="true"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:visibility="gone"
                 tools:text="com.tencent.mm"
                 tools:visibility="visible" />
@@ -113,19 +113,19 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="8dp"
                 android:background="@drawable/bg_inner_block"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="10dp">
 
                 <TextView
                     android:id="@+id/tv_detail_content"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:lineSpacingExtra="3dp"
+                    android:lineSpacingExtra="2dp"
                     android:textColor="@color/md_on_surface"
                     android:textIsSelectable="true"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
                     tools:text="【招商银行】您尾号8821储蓄卡验证码为 649208，5分钟内有效，请勿泄露。" />
 
             </LinearLayout>
@@ -134,7 +134,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:gravity="end|center_vertical"
                 android:orientation="horizontal">
 
@@ -143,9 +143,7 @@
                     style="@style/Widget.SmsF.Button.Tonal"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:minHeight="40dp"
-                    android:text="@string/ui_logs_copy_content"
-                    android:textSize="13sp" />
+                    android:text="@string/ui_logs_copy_content" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_rematch"
@@ -153,9 +151,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:minHeight="40dp"
-                    android:text="@string/ui_logs_rematch"
-                    android:textSize="13sp" />
+                    android:text="@string/ui_logs_rematch" />
 
             </LinearLayout>
 
@@ -164,10 +160,10 @@
                 android:id="@+id/tv_delivery_header"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="8dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="6dp"
                 android:textColor="@color/md_primary"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 tools:text="转发记录 (1)" />
 
@@ -183,10 +179,10 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_inner_block"
                 android:gravity="center"
-                android:padding="14dp"
+                android:padding="10dp"
                 android:text="@string/ui_logs_no_delivery"
                 android:textColor="@color/md_on_surface_variant"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <!-- Destructive Delete Action -->
@@ -195,7 +191,7 @@
                 style="@style/Widget.SmsF.Button.Text"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="10dp"
                 android:text="@string/ui_logs_delete_item"
                 android:textColor="@color/md_error"
                 app:rippleColor="@color/status_error_container" />

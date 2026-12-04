@@ -6,6 +6,7 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.viewModels
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.App.Companion.BARK_ENCRYPTION_ALGORITHM_MAP
@@ -30,8 +31,12 @@ import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.TemplatePresets
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.sender.BarkUtils
+import cn.ppps.forwarder.widget.PickerBottomSheet
+import cn.ppps.forwarder.widget.PickerOption
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipDrawable
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.gson.Gson
 import com.hjq.language.MultiLanguages
 import com.jeremyliao.liveeventbus.LiveEventBus
@@ -42,9 +47,6 @@ import com.xuexiang.xrouter.launcher.XRouter
 import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.utils.CountDownButtonHelper.OnCountDownListener
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.CompositeDisposable
@@ -61,7 +63,8 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
     private val disposables = CompositeDisposable()
-    private var activeDialog: MaterialDialog? = null
+    private var activeDialog: AlertDialog? = null
+    private var activeBottomSheet: BottomSheetDialog? = null
     private var barkLevel: String = "active" //通知级别
     private var transformation: String = "none" //加密算法
     private var isUpdatingTitlePresetChip: Boolean = false
@@ -116,30 +119,44 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
             }
         })
 
-        b.spLevel.setItems(BARK_LEVEL_MAP.values.toList())
-        b.spLevel.setOnItemSelectedListener { _: MaterialSpinner?, _: Int, _: Long, item: Any ->
-            BARK_LEVEL_MAP.forEach {
-                if (it.value == item) barkLevel = it.key
-            }
-        }
-        b.spLevel.setOnNothingSelectedListener {
-            barkLevel = "active"
-            BARK_LEVEL_MAP["active"]?.let { binding?.spLevel?.setSelectedItem(it) }
-        }
         barkLevel = "active"
-        BARK_LEVEL_MAP["active"]?.let { b.spLevel.setSelectedItem(it) }
-
-        b.spEncryptionAlgorithm.setItems(BARK_ENCRYPTION_ALGORITHM_MAP.values.toList())
-        b.spEncryptionAlgorithm.setOnItemSelectedListener { _: MaterialSpinner?, _: Int, _: Long, item: Any ->
-            BARK_ENCRYPTION_ALGORITHM_MAP.forEach {
-                if (it.value == item) transformation = it.key
+        b.tvLevelValue.text = BARK_LEVEL_MAP[barkLevel] ?: barkLevel
+        b.spLevel.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            val options = BARK_LEVEL_MAP.map { (key, label) ->
+                PickerOption(id = key, title = label, selected = key == barkLevel)
+            }
+            activeBottomSheet?.dismiss()
+            activeBottomSheet = PickerBottomSheet.show(
+                context = ctx,
+                title = getString(R.string.bark_level),
+                options = options,
+                showSearch = false
+            ) { picked ->
+                barkLevel = picked.id
+                binding?.tvLevelValue?.text = picked.title
             }
         }
-        b.spEncryptionAlgorithm.setOnNothingSelectedListener {
-            binding?.spEncryptionAlgorithm?.selectedIndex = 0
-            transformation = "none"
+
+        transformation = "none"
+        b.tvEncryptionAlgorithmValue.text = BARK_ENCRYPTION_ALGORITHM_MAP[transformation]
+            ?: BARK_ENCRYPTION_ALGORITHM_MAP.values.firstOrNull().orEmpty()
+        b.spEncryptionAlgorithm.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            val options = BARK_ENCRYPTION_ALGORITHM_MAP.map { (key, label) ->
+                PickerOption(id = key, title = label, selected = key == transformation)
+            }
+            activeBottomSheet?.dismiss()
+            activeBottomSheet = PickerBottomSheet.show(
+                context = ctx,
+                title = getString(R.string.bark_encryption_algorithm),
+                options = options,
+                showSearch = false
+            ) { picked ->
+                transformation = picked.id
+                binding?.tvEncryptionAlgorithmValue?.text = picked.title
+            }
         }
-        b.spEncryptionAlgorithm.selectedIndex = 0
 
         //创建标题预设快捷填充芯片与标签按钮
         initTitlePresetChips()
@@ -189,7 +206,7 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                     BARK_LEVEL_MAP.forEach {
                         if (it.key == settingVo.level) {
                             barkLevel = it.key
-                            cur.spLevel.setSelectedItem(it.value)
+                            cur.tvLevelValue.text = it.value
                         }
                     }
                     cur.etTitleTemplate.setText(settingVo.title)
@@ -197,7 +214,7 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                     BARK_ENCRYPTION_ALGORITHM_MAP.forEach {
                         if (it.key == settingVo.transformation || it.value == settingVo.transformation) {
                             transformation = it.key
-                            cur.spEncryptionAlgorithm.setSelectedItem(it.value)
+                            cur.tvEncryptionAlgorithmValue.text = it.value
                         }
                     }
                     cur.etEncryptionKey.setText(settingVo.key)
@@ -247,16 +264,15 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                     }
 
                     activeDialog?.dismiss()
-                    activeDialog = MaterialDialog.Builder(requireContext())
-                        .title(R.string.delete_sender_title)
-                        .content(R.string.delete_sender_tips)
-                        .positiveText(R.string.lab_yes)
-                        .negativeText(R.string.lab_no)
-                        .onPositive { _: MaterialDialog?, _: DialogAction? ->
+                    activeDialog = MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.delete_sender_title)
+                        .setMessage(R.string.delete_sender_tips)
+                        .setPositiveButton(R.string.lab_yes) { _, _ ->
                             viewModel.delete(senderId)
                             XToastUtils.success(R.string.delete_sender_toast)
                             popToBack()
                         }
+                        .setNegativeButton(R.string.lab_no, null)
                         .show()
                     return
                 }
@@ -327,6 +343,7 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
         val chipGroup = binding?.cgBarkTitlePresets ?: return
         val ctx = requireContext()
         val appLocale = MultiLanguages.getAppLanguage(App.context)
+        val chipMinHeightPx = 30f * ctx.resources.displayMetrics.density
         chipGroup.removeAllViews()
         for (preset in TemplatePresets.BARK_TITLE_PRESETS) {
             val drawable = ChipDrawable.createFromAttributes(ctx, null, 0, R.style.Widget_SmsF_FilterChip)
@@ -338,6 +355,7 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                 isCheckable = true
                 isClickable = true
                 setEnsureMinTouchTargetSize(false)
+                chipMinHeight = chipMinHeightPx
                 setOnClickListener {
                     isUpdatingTitlePresetChip = true
                     binding?.etTitleTemplate?.setText(preset.titleTemplate)
@@ -385,6 +403,8 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
         disposables.clear()
         activeDialog?.dismiss()
         activeDialog = null
+        activeBottomSheet?.dismiss()
+        activeBottomSheet = null
         mCountDownHelper?.recycle()
         mCountDownHelper = null
         super.onDestroyView()

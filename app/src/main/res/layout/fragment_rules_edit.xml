@@ -13,8 +13,8 @@
         android:layout_weight="1"
         android:clipToPadding="false"
         android:overScrollMode="never"
-        android:paddingTop="12dp"
-        android:paddingBottom="20dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="16dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -34,21 +34,21 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/ui_rules_section_basics"
                         android:textColor="@color/md_primary"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.textfield.TextInputLayout
                         style="@style/Widget.SmsF.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:hint="@string/rule_title"
                         app:endIconMode="clear_text"
                         app:placeholderText="@string/rule_title_tips">
@@ -59,14 +59,14 @@
                             android:layout_height="wrap_content"
                             android:singleLine="true"
                             android:textColor="@color/md_on_surface"
-                            android:textSize="14sp" />
+                            android:textSize="13sp" />
 
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -76,7 +76,7 @@
                             android:layout_weight="1"
                             android:text="@string/switch_rule_status"
                             android:textColor="@color/md_on_surface"
-                            android:textSize="15sp"
+                            android:textSize="13.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -103,14 +103,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/ui_rules_section_if"
                         android:textColor="@color/md_primary"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <!-- SIM Slot -->
@@ -118,7 +118,7 @@
                         android:id="@+id/layout_sim_slot"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical">
 
                         <TextView
@@ -126,7 +126,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/match_sim_slot"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -134,7 +134,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            app:chipSpacingHorizontal="8dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="6dp"
                             app:selectionRequired="true"
                             app:singleSelection="true">
 
@@ -168,10 +169,10 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:text="@string/match_field"
                         android:textColor="@color/md_on_surface_variant"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.chip.ChipGroup
@@ -179,8 +180,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        app:chipSpacingHorizontal="8dp"
-                        app:chipSpacingVertical="4dp"
+                        app:chipSpacingHorizontal="6dp"
+                        app:chipSpacingVertical="6dp"
                         app:selectionRequired="true"
                         app:singleSelection="true">
 
@@ -248,7 +249,7 @@
                         android:id="@+id/layout_match_type"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical"
                         android:visibility="gone">
 
@@ -257,7 +258,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/match_type"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -265,8 +266,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            app:chipSpacingHorizontal="8dp"
-                            app:chipSpacingVertical="4dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="6dp"
                             app:selectionRequired="true"
                             app:singleSelection="true">
 
@@ -322,7 +323,7 @@
                         android:id="@+id/layout_match_value"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical"
                         android:visibility="gone">
 
@@ -341,23 +342,74 @@
                                 android:layout_height="wrap_content"
                                 android:inputType="textMultiLine"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="14sp" />
+                                android:textSize="13sp" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
-                        <com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
-                            android:id="@+id/sp_call_type"
-                            style="@style/Material.SpinnerStyle"
-                            android:layout_marginTop="8dp"
-                            android:visibility="gone" />
+                        <!-- Call Type M3 ChipGroup (replaces legacy MaterialSpinner) -->
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/cg_call_type"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:visibility="gone"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="6dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
 
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_call_type_1"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="@string/incoming_call_ended" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_call_type_2"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/outgoing_call_ended" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_call_type_3"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/missed_call" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_call_type_4"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/incoming_call_received" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_call_type_5"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/incoming_call_answered" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_call_type_6"
+                                style="@style/Widget.SmsF.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/outgoing_call_started" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <!-- M3 Searchable App Picker Trigger (replaces legacy EditSpinner) -->
                         <LinearLayout
                             android:id="@+id/layout_app_list"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
+                            android:orientation="vertical"
                             android:visibility="gone">
 
                             <TextView
@@ -365,18 +417,36 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/choose_app"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="13sp"
+                                android:textSize="11.5sp"
                                 android:textStyle="bold" />
 
-                            <com.xuexiang.xui.widget.spinner.editspinner.EditSpinner
-                                android:id="@+id/sp_app"
-                                android:layout_width="0dp"
+                            <LinearLayout
+                                android:id="@+id/btn_pick_app"
+                                style="@style/Widget.SmsF.PickerTrigger"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                app:es_hint="@string/choose_app_hint"
-                                app:es_maxLength="20"
-                                app:es_maxLine="1" />
+                                android:layout_marginTop="4dp">
+
+                                <TextView
+                                    android:id="@+id/tv_pick_app"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="@string/ui_rules_pick_app_hint"
+                                    android:textColor="@color/md_on_surface_variant"
+                                    android:textSize="13sp" />
+
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_marginStart="6dp"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/md_on_surface_variant"
+                                    tools:ignore="ContentDescription" />
+
+                            </LinearLayout>
 
                         </LinearLayout>
 
@@ -384,13 +454,13 @@
                             android:id="@+id/tv_mu_rule_tips"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="6dp"
                             android:background="@drawable/bg_inner_block"
                             android:lineSpacingExtra="2dp"
-                            android:padding="10dp"
+                            android:padding="8dp"
                             android:text="@string/mu_rule_sms_tips"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:visibility="gone" />
 
                     </LinearLayout>
@@ -410,40 +480,50 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/ui_rules_section_then"
                         android:textColor="@color/md_primary"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
+                    <!-- M3 Searchable Channel Picker Trigger (replaces legacy EditSpinner) -->
                     <LinearLayout
+                        android:id="@+id/btn_pick_sender"
+                        style="@style/Widget.SmsF.PickerTrigger"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginTop="8dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:src="@drawable/ic_nav_senders"
+                            app:tint="@color/md_primary"
+                            tools:ignore="ContentDescription" />
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/select_sender"
-                            android:textColor="@color/md_on_surface_variant"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <com.xuexiang.xui.widget.spinner.editspinner.EditSpinner
-                            android:id="@+id/sp_sender"
+                            android:id="@+id/tv_pick_sender"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
-                            app:es_hint="@string/choose_sender"
-                            app:es_maxLength="20"
-                            app:es_maxLine="1" />
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/ui_rules_pick_sender_hint"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="13sp" />
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginStart="6dp"
+                            android:src="@drawable/ic_chevron_down"
+                            app:tint="@color/md_on_surface_variant"
+                            tools:ignore="ContentDescription" />
 
                     </LinearLayout>
 
@@ -451,33 +531,33 @@
                         android:id="@+id/tv_no_sender_hint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:background="@drawable/bg_inner_block"
                         android:gravity="center"
-                        android:padding="12dp"
+                        android:padding="10dp"
                         android:text="@string/ui_rules_no_sender_hint"
                         android:textColor="@color/md_on_surface_variant"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/recycler_senders"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="4dp"
                         android:nestedScrollingEnabled="false" />
 
                     <LinearLayout
                         android:id="@+id/layout_sender_logic"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical"
                         android:visibility="gone">
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginBottom="10dp"
+                            android:layout_marginBottom="8dp"
                             android:background="@color/md_outline_variant" />
 
                         <TextView
@@ -485,7 +565,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/sender_logic"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -493,7 +573,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            app:chipSpacingHorizontal="8dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="6dp"
                             app:selectionRequired="true"
                             app:singleSelection="true">
 
@@ -538,7 +619,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -557,7 +638,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/ui_rules_section_template"
                                 android:textColor="@color/md_primary"
-                                android:textSize="13sp"
+                                android:textSize="12sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -566,7 +647,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/enable_custom_templates"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                         </LinearLayout>
@@ -584,14 +665,14 @@
                         android:id="@+id/tv_global_template_hint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:background="@drawable/bg_inner_block"
-                        android:paddingStart="12dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="12dp"
-                        android:paddingBottom="8dp"
+                        android:paddingStart="10dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="6dp"
                         android:textColor="@color/md_on_surface_variant"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         tools:text="当前跟随全局模板：极简清爽（Bark 推荐）" />
 
                     <!-- Custom Rule Template Controls -->
@@ -599,7 +680,7 @@
                         android:id="@+id/layout_sms_template"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical"
                         android:visibility="gone"
                         tools:visibility="visible">
@@ -610,7 +691,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/ui_rules_template_presets_label"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -619,14 +700,14 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             app:chipSpacingHorizontal="6dp"
-                            app:chipSpacingVertical="4dp"
+                            app:chipSpacingVertical="6dp"
                             app:singleSelection="true" />
 
                         <!-- Live Bark-Style Preview Card -->
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="8dp"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
@@ -636,7 +717,7 @@
                                 android:layout_weight="1"
                                 android:text="@string/ui_rules_template_preview_title"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp"
+                                android:textSize="11.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -647,13 +728,13 @@
                                 android:backgroundTint="@color/md_primary_container"
                                 android:clickable="true"
                                 android:focusable="true"
-                                android:paddingStart="10dp"
-                                android:paddingTop="3dp"
-                                android:paddingEnd="10dp"
-                                android:paddingBottom="3dp"
+                                android:paddingStart="8dp"
+                                android:paddingTop="2dp"
+                                android:paddingEnd="8dp"
+                                android:paddingBottom="2dp"
                                 android:text="@string/ui_rules_preview_collapsed"
                                 android:textColor="@color/md_on_primary_container"
-                                android:textSize="11sp"
+                                android:textSize="10.5sp"
                                 android:textStyle="bold" />
 
                         </LinearLayout>
@@ -661,9 +742,9 @@
                         <com.google.android.material.card.MaterialCardView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="6dp"
                             app:cardBackgroundColor="@color/md_surface_container_high"
-                            app:cardCornerRadius="18dp"
+                            app:cardCornerRadius="14dp"
                             app:cardElevation="0dp"
                             app:strokeColor="@color/md_outline_variant"
                             app:strokeWidth="1dp">
@@ -672,7 +753,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical"
-                                android:padding="14dp">
+                                android:padding="10dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -681,14 +762,14 @@
                                     android:orientation="horizontal">
 
                                     <FrameLayout
-                                        android:layout_width="34dp"
-                                        android:layout_height="34dp"
+                                        android:layout_width="30dp"
+                                        android:layout_height="30dp"
                                         android:background="@drawable/bg_inner_block"
                                         android:backgroundTint="@color/md_surface_card">
 
                                         <ImageView
-                                            android:layout_width="22dp"
-                                            android:layout_height="22dp"
+                                            android:layout_width="18dp"
+                                            android:layout_height="18dp"
                                             android:layout_gravity="center"
                                             android:src="@drawable/icon_bark"
                                             tools:ignore="ContentDescription" />
@@ -698,7 +779,7 @@
                                     <LinearLayout
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginStart="10dp"
+                                        android:layout_marginStart="8dp"
                                         android:layout_weight="1"
                                         android:orientation="vertical">
 
@@ -716,7 +797,7 @@
                                                 android:ellipsize="end"
                                                 android:maxLines="1"
                                                 android:textColor="@color/md_on_surface"
-                                                android:textSize="14sp"
+                                                android:textSize="12.5sp"
                                                 android:textStyle="bold"
                                                 tools:text="106980001234" />
 
@@ -726,7 +807,7 @@
                                                 android:layout_marginStart="6dp"
                                                 android:text="@string/ui_rules_preview_just_now"
                                                 android:textColor="@color/md_on_surface_variant"
-                                                android:textSize="11sp" />
+                                                android:textSize="10.5sp" />
 
                                         </LinearLayout>
 
@@ -734,12 +815,12 @@
                                             android:id="@+id/tv_preview_body"
                                             android:layout_width="match_parent"
                                             android:layout_height="wrap_content"
-                                            android:layout_marginTop="3dp"
+                                            android:layout_marginTop="2dp"
                                             android:ellipsize="end"
                                             android:lineSpacingExtra="2dp"
                                             android:maxLines="2"
                                             android:textColor="@color/md_on_surface"
-                                            android:textSize="13sp"
+                                            android:textSize="12sp"
                                             tools:text="【招商银行】您尾号8821储蓄卡验证码为 649208，5分钟内有效。" />
 
                                     </LinearLayout>
@@ -750,15 +831,15 @@
                                     android:id="@+id/tv_preview_otp_badge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="8dp"
+                                    android:layout_marginTop="6dp"
                                     android:background="@drawable/bg_pill_badge"
                                     android:backgroundTint="@color/status_success_container"
-                                    android:paddingStart="10dp"
-                                    android:paddingTop="3dp"
-                                    android:paddingEnd="10dp"
-                                    android:paddingBottom="3dp"
+                                    android:paddingStart="8dp"
+                                    android:paddingTop="2dp"
+                                    android:paddingEnd="8dp"
+                                    android:paddingBottom="2dp"
                                     android:textColor="@color/status_success_on"
-                                    android:textSize="11sp"
+                                    android:textSize="10.5sp"
                                     android:textStyle="bold"
                                     android:visibility="gone"
                                     tools:text="已自动提取验证码：649208（Bark 自动复制）"
@@ -773,7 +854,7 @@
                             style="@style/Widget.SmsF.TextInputLayout"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="8dp"
                             android:hint="@string/custom_template"
                             app:endIconMode="clear_text"
                             app:helperText="@string/enable_custom_templates_tips">
@@ -786,7 +867,7 @@
                                 android:inputType="textMultiLine"
                                 android:minLines="3"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="13sp"
+                                android:textSize="12.5sp"
                                 android:typeface="monospace" />
 
                         </com.google.android.material.textfield.TextInputLayout>
@@ -795,10 +876,10 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="8dp"
                             android:text="@string/ui_rules_template_tags_label"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -807,7 +888,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             app:chipSpacingHorizontal="6dp"
-                            app:chipSpacingVertical="4dp" />
+                            app:chipSpacingVertical="6dp" />
 
                     </LinearLayout>
 
@@ -825,21 +906,21 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/ui_rules_section_advanced"
                         android:textColor="@color/md_primary"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <!-- Regex Replace -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="6dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -849,7 +930,7 @@
                             android:layout_weight="1"
                             android:text="@string/enable_regex_replace"
                             android:textColor="@color/md_on_surface"
-                            android:textSize="15sp"
+                            android:textSize="13.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -864,7 +945,7 @@
                         android:id="@+id/layout_regex_replace"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:orientation="vertical"
                         android:visibility="gone">
 
@@ -882,7 +963,7 @@
                                 android:layout_height="wrap_content"
                                 android:inputType="textMultiLine"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="13sp"
+                                android:textSize="12.5sp"
                                 android:typeface="monospace" />
 
                         </com.google.android.material.textfield.TextInputLayout>
@@ -894,13 +975,13 @@
                         android:id="@+id/layout_silent_period"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="10dp"
                         android:orientation="vertical">
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginBottom="12dp"
+                            android:layout_marginBottom="8dp"
                             android:background="@color/md_outline_variant" />
 
                         <LinearLayout
@@ -920,7 +1001,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/silent_time_period"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="15sp"
+                                    android:textSize="13.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -930,7 +1011,7 @@
                                     android:layout_marginTop="2dp"
                                     android:fontFeatureSettings="tnum"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="13sp"
+                                    android:textSize="12sp"
                                     tools:text="00:00 ~ 00:00" />
 
                             </LinearLayout>
@@ -940,26 +1021,24 @@
                                 style="@style/Widget.SmsF.Button.Tonal"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:minHeight="40dp"
-                                android:text="@string/select"
-                                android:textSize="13sp" />
+                                android:text="@string/select" />
 
                         </LinearLayout>
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="8dp"
                             android:text="@string/ui_rules_silent_days_label"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp" />
+                            android:textSize="11.5sp" />
 
                         <com.google.android.material.chip.ChipGroup
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             app:chipSpacingHorizontal="6dp"
-                            app:chipSpacingVertical="4dp">
+                            app:chipSpacingVertical="6dp">
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/mon"
@@ -1022,28 +1101,24 @@
 
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Sticky M3 Bottom Action Bar -->
+    <!-- Compact Sticky M3 Bottom Action Bar -->
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="@color/md_outline_variant" />
 
     <LinearLayout
+        style="@style/Widget.SmsF.SenderActionBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/md_surface_container"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="10dp">
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_del"
             style="@style/Widget.SmsF.Button.Outlined"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="38dp"
             android:text="@string/del"
             android:textColor="@color/md_error" />
 
@@ -1051,7 +1126,7 @@
             android:id="@+id/btn_test"
             style="@style/Widget.SmsF.Button.Tonal"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="38dp"
             android:layout_marginStart="8dp"
             android:text="@string/test" />
 
@@ -1059,7 +1134,7 @@
             android:id="@+id/btn_save"
             style="@style/Widget.SmsF.Button.Filled"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="38dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:text="@string/save" />

@@ -34,6 +34,8 @@
     <string name="ui_logs_response_empty">无返回内容</string>
     <string name="ui_logs_action_filter">筛选</string>
     <string name="ui_logs_action_clear">清空日志</string>
+    <string name="ui_logs_pick_date">选择日期</string>
+    <string name="ui_logs_pick_time">选择时间</string>
 
     <!-- Rules & RulesEdit -->
     <string name="ui_rules_new">新建规则</string>
@@ -63,6 +65,13 @@
     <string name="ui_rules_template_tags_label">点击插入标签</string>
     <string name="ui_rules_no_sender_hint">请在上方选择至少一个发送通道</string>
     <string name="ui_rules_silent_days_label">生效星期（全不选表示每天）</string>
+    <string name="ui_rules_silent_off">未启用免打扰</string>
+    <string name="ui_rules_pick_sender_title">选择发送通道</string>
+    <string name="ui_rules_pick_sender_search">搜索通道名称或类型</string>
+    <string name="ui_rules_pick_sender_hint">点击选择要添加的发送通道</string>
+    <string name="ui_rules_pick_app_title">选择已安装应用</string>
+    <string name="ui_rules_pick_app_search">搜索应用名称或包名</string>
+    <string name="ui_rules_pick_app_hint">点击选择已安装应用</string>
 
     <!-- Senders -->
     <string name="ui_senders_all">全部</string>

@@ -23,8 +23,8 @@
         android:id="@+id/bottom_nav"
         style="@style/Widget.SmsF.BottomNav"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="72dp"
+        android:layout_height="58dp"
+        android:minHeight="56dp"
         android:contentDescription="@string/description_navigation_main"
         app:menu="@menu/menu_bottom_nav" />
 

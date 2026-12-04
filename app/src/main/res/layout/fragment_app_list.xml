@@ -14,15 +14,15 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="@dimen/spacing_screen"
-        android:paddingTop="8dp"
+        android:paddingTop="6dp"
         android:paddingEnd="@dimen/spacing_screen"
-        android:paddingBottom="6dp">
+        android:paddingBottom="4dp">
 
         <com.google.android.material.chip.ChipGroup
             android:id="@+id/cg_app_type"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:chipSpacingHorizontal="8dp"
+            app:chipSpacingHorizontal="6dp"
             app:selectionRequired="true"
             app:singleLine="true"
             app:singleSelection="true">
@@ -51,10 +51,10 @@
         android:layout_height="wrap_content"
         android:paddingStart="@dimen/spacing_screen"
         android:paddingEnd="@dimen/spacing_screen"
-        android:paddingBottom="8dp"
+        android:paddingBottom="6dp"
         android:text="@string/ui_apps_tap_to_copy"
         android:textColor="@color/md_on_surface_variant"
-        android:textSize="12sp" />
+        android:textSize="11.5sp" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -79,7 +79,7 @@
                 android:clipToPadding="false"
                 android:overScrollMode="never"
                 android:paddingTop="2dp"
-                android:paddingBottom="16dp"
+                android:paddingBottom="12dp"
                 tools:listitem="@layout/adapter_app_list_item" />
 
         </com.scwang.smartrefresh.layout.SmartRefreshLayout>
@@ -90,7 +90,7 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="32dp"
+            android:padding="28dp"
             android:visibility="gone">
 
             <TextView
@@ -98,17 +98,17 @@
                 android:layout_height="wrap_content"
                 android:text="@string/ui_apps_empty_title"
                 android:textColor="@color/md_on_surface"
-                android:textSize="16sp"
+                android:textSize="14.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="@string/ui_apps_empty_subtitle"
                 android:textColor="@color/md_on_surface_variant"
-                android:textSize="13sp" />
+                android:textSize="12.5sp" />
 
         </LinearLayout>
 

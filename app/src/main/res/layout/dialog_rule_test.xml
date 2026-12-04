@@ -3,85 +3,195 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="?attr/xui_config_content_spacing_horizontal"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:paddingStart="4dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="4dp">
 
-    <TextView
-        android:id="@+id/tv_sim_slot"
+    <!-- SIM Slot Selection -->
+    <LinearLayout
+        android:id="@+id/layout_sim_slot"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/test_sim_slot" />
+        android:layout_marginBottom="10dp"
+        android:orientation="vertical">
 
-    <RadioGroup
-        android:id="@+id/rg_sim_slot"
-        style="@style/rg_style"
-        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/tv_sim_slot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/test_sim_slot"
+            android:textColor="@color/md_on_surface_variant"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
 
-        <RadioButton
-            android:id="@+id/rb_sim_slot_1"
-            style="@style/rg_rb_style"
-            android:checked="true"
-            android:text="@string/sim1" />
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/cg_sim_slot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            app:chipSpacingHorizontal="6dp"
+            app:chipSpacingVertical="6dp"
+            app:selectionRequired="true"
+            app:singleSelection="true">
 
-        <RadioButton
-            android:id="@+id/rb_sim_slot_2"
-            style="@style/rg_rb_style"
-            android:text="@string/sim2" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/rb_sim_slot_1"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="@string/sim1" />
 
-    </RadioGroup>
+            <com.google.android.material.chip.Chip
+                android:id="@+id/rb_sim_slot_2"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sim2" />
 
-    <TextView
-        android:id="@+id/tv_from"
+        </com.google.android.material.chip.ChipGroup>
+
+    </LinearLayout>
+
+    <!-- From / Phone Number / Package Name -->
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/til_from"
+        style="@style/Widget.SmsF.TextInputLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/test_phone_number" />
+        android:hint="@string/test_phone_number"
+        app:endIconMode="clear_text">
 
-    <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
-        android:id="@+id/et_from"
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/et_from"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text"
+            android:singleLine="true"
+            android:textColor="@color/md_on_surface"
+            android:textSize="13sp" />
+
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <!-- Call Type Selection (for Call Rules) -->
+    <LinearLayout
+        android:id="@+id/layout_call_type"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:inputType="textMultiLine"
-        app:met_clearButton="true" />
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:visibility="gone">
 
-    <TextView
-        android:id="@+id/tv_call_type"
+        <TextView
+            android:id="@+id/tv_call_type"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/test_call_type"
+            android:textColor="@color/md_on_surface_variant"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/cg_call_type"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            app:chipSpacingHorizontal="6dp"
+            app:chipSpacingVertical="6dp"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_test_call_type_1"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="@string/incoming_call_ended" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_test_call_type_2"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/outgoing_call_ended" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_test_call_type_3"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/missed_call" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_test_call_type_4"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/incoming_call_received" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_test_call_type_5"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/incoming_call_answered" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_test_call_type_6"
+                style="@style/Widget.SmsF.FilterChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/outgoing_call_started" />
+
+        </com.google.android.material.chip.ChipGroup>
+
+    </LinearLayout>
+
+    <!-- Notification Title (for App Rules) -->
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/til_title"
+        style="@style/Widget.SmsF.TextInputLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/test_call_type"
-        android:visibility="gone" />
-
-    <com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
-        android:id="@+id/sp_call_type"
-        style="@style/Material.SpinnerStyle"
-        android:layout_marginTop="@dimen/config_margin_5dp"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/tv_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/test_inform_title"
-        android:visibility="gone" />
-
-    <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
-        android:id="@+id/et_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:inputType="textMultiLine"
+        android:layout_marginTop="10dp"
+        android:hint="@string/test_inform_title"
         android:visibility="gone"
-        app:met_clearButton="true" />
+        app:endIconMode="clear_text">
 
-    <TextView
-        android:id="@+id/tv_content"
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/et_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text"
+            android:singleLine="true"
+            android:textColor="@color/md_on_surface"
+            android:textSize="13sp" />
+
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <!-- Message / Notification Content -->
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/til_content"
+        style="@style/Widget.SmsF.TextInputLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/test_msg_content" />
+        android:layout_marginTop="10dp"
+        android:hint="@string/test_msg_content"
+        app:endIconMode="clear_text">
 
-    <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
-        android:id="@+id/et_content"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:inputType="textMultiLine"
-        app:met_clearButton="true" />
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/et_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top|start"
+            android:inputType="textMultiLine"
+            android:minLines="2"
+            android:textColor="@color/md_on_surface"
+            android:textSize="13sp" />
+
+    </com.google.android.material.textfield.TextInputLayout>
 
 </LinearLayout>

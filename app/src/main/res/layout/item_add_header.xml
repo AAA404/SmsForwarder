@@ -4,12 +4,16 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/header_key" />
+        android:text="@string/header_key"
+        android:textColor="@color/md_on_surface"
+        android:textSize="12.5sp" />
 
     <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
         android:id="@+id/editTextHeaderKey"
@@ -24,7 +28,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="5dp"
-        android:text="@string/header_value" />
+        android:text="@string/header_value"
+        android:textColor="@color/md_on_surface"
+        android:textSize="12.5sp" />
 
     <com.xuexiang.xui.widget.edittext.materialedittext.MaterialEditText
         android:id="@+id/editTextHeaderValue"
@@ -37,10 +43,12 @@
 
     <ImageView
         android:id="@+id/imageViewRemoveHeader"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_marginStart="4dp"
         android:contentDescription="@string/header_del"
-        android:src="@drawable/ic_delete"
-        app:tint="#F15C58" />
+        android:padding="2dp"
+        android:src="@drawable/ic_delete_outline"
+        app:tint="@color/md_error" />
 
 </LinearLayout>

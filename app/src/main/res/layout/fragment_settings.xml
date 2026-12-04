@@ -12,21 +12,21 @@
         android:id="@+id/toolbar"
         style="@style/Widget.SmsF.TopAppBar"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
+        android:layout_height="48dp"
         app:title="@string/menu_settings" />
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scroll_view"
         style="@style/ScrollViewStyle"
         android:clipToPadding="false"
-        android:paddingBottom="24dp">
+        android:paddingBottom="16dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="@dimen/spacing_screen"
-            android:paddingTop="8dp"
+            android:paddingTop="6dp"
             android:paddingEnd="@dimen/spacing_screen">
 
             <!-- ==================== CARD 1: Keep-Alive & Root Status Hero ==================== -->
@@ -40,7 +40,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <!-- Hero Header Row -->
                     <LinearLayout
@@ -51,14 +51,14 @@
 
                         <FrameLayout
                             android:id="@+id/badge_hero_icon"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
                             android:background="@drawable/bg_inner_block">
 
                             <ImageView
                                 android:id="@+id/iv_hero_shield"
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@string/enable_root_keep_alive"
                                 android:src="@drawable/ic_shield_check"
@@ -69,8 +69,8 @@
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:layout_marginEnd="8dp"
+                            android:layout_marginStart="10dp"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -80,7 +80,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/root_hero_title_standard"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="18sp"
+                                android:textSize="15.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -109,26 +109,26 @@
                         android:id="@+id/cg_root_telemetry"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:visibility="gone"
-                        app:chipSpacingHorizontal="6dp"
-                        app:chipSpacingVertical="6dp" />
+                        app:chipSpacingHorizontal="5dp"
+                        app:chipSpacingVertical="5dp" />
 
                     <!-- Actionable Warning Callout (shown only when warning/trap exists) -->
                     <TextView
                         android:id="@+id/tv_root_detail_warning"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:textColor="@color/status_warning_on"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:visibility="gone" />
 
                     <!-- Hero Action Buttons Row -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -137,23 +137,15 @@
                             style="@style/Widget.SmsF.Button.Tonal"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:minHeight="40dp"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp"
-                            android:text="@string/root_apply_now"
-                            android:textSize="13sp" />
+                            android:text="@string/root_apply_now" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_root_refresh_status"
                             style="@style/Widget.SmsF.Button.Outlined"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:minHeight="40dp"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp"
-                            android:text="@string/root_refresh_status"
-                            android:textSize="13sp" />
+                            android:layout_marginStart="6dp"
+                            android:text="@string/root_refresh_status" />
 
                         <View
                             android:layout_width="0dp"
@@ -165,10 +157,8 @@
                             style="@style/Widget.SmsF.Button.Text"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:minHeight="40dp"
-                            android:paddingStart="8dp"
-                            android:paddingEnd="4dp"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="2dp"
                             android:text="@string/root_toggle_details_expand"
                             android:textSize="12sp" />
 
@@ -179,7 +169,7 @@
                         android:id="@+id/layout_keep_alive_details"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical"
                         android:visibility="gone">
 
@@ -193,7 +183,7 @@
                             android:id="@+id/layout_root_keep_alive_detail"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="6dp"
                             android:orientation="vertical"
                             android:visibility="gone">
 
@@ -201,17 +191,17 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal">
 
                                 <TextView
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:text="@string/root_keep_alive_doze_appops"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="14sp" />
+                                    android:textSize="13sp" />
 
                                 <com.google.android.material.materialswitch.MaterialSwitch
                                     android:id="@+id/scb_root_doze_appops"
@@ -225,17 +215,17 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal">
 
                                 <TextView
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:text="@string/root_keep_alive_oom_adj"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="14sp" />
+                                    android:textSize="13sp" />
 
                                 <com.google.android.material.materialswitch.MaterialSwitch
                                     android:id="@+id/scb_root_oom_adj"
@@ -249,17 +239,17 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal">
 
                                 <TextView
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:text="@string/root_keep_alive_watchdog"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="14sp" />
+                                    android:textSize="13sp" />
 
                                 <com.google.android.material.materialswitch.MaterialSwitch
                                     android:id="@+id/scb_root_watchdog"
@@ -274,8 +264,8 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:paddingTop="2dp"
+                                android:paddingBottom="2dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -289,7 +279,7 @@
                                         android:layout_weight="1"
                                         android:text="@string/root_watchdog_interval"
                                         android:textColor="@color/md_on_surface_variant"
-                                        android:textSize="13sp" />
+                                        android:textSize="12.5sp" />
 
                                     <TextView
                                         android:id="@+id/tv_root_watchdog_interval_value"
@@ -297,7 +287,7 @@
                                         android:layout_height="wrap_content"
                                         android:fontFeatureSettings="tnum"
                                         android:textColor="@color/md_primary"
-                                        android:textSize="13sp"
+                                        android:textSize="12.5sp"
                                         android:textStyle="bold" />
 
                                 </LinearLayout>
@@ -317,17 +307,17 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal">
 
                                 <TextView
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:text="@string/root_keep_alive_notif_listener"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="14sp" />
+                                    android:textSize="13sp" />
 
                                 <com.google.android.material.materialswitch.MaterialSwitch
                                     android:id="@+id/scb_root_notif_listener"
@@ -342,18 +332,18 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal"
                                 android:visibility="gone">
 
                                 <TextView
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:text="@string/root_keep_alive_disable_oem_deepsleep"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="14sp" />
+                                    android:textSize="13sp" />
 
                                 <com.google.android.material.materialswitch.MaterialSwitch
                                     android:id="@+id/scb_root_disable_oem_deep_sleep"
@@ -368,27 +358,27 @@
                                 android:id="@+id/layout_root_status"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
+                                android:layout_marginTop="6dp"
                                 android:background="@drawable/bg_inner_block"
                                 android:orientation="vertical"
-                                android:padding="12dp">
+                                android:padding="10dp">
 
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:text="@string/root_keep_alive_status_title"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="13sp"
+                                    android:textSize="12.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tv_root_status_access"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="4dp"
+                                    android:layout_marginTop="3dp"
                                     android:fontFeatureSettings="tnum"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="12sp" />
+                                    android:textSize="11.5sp" />
 
                                 <TextView
                                     android:id="@+id/tv_root_status_watchdog"
@@ -397,7 +387,7 @@
                                     android:layout_marginTop="2dp"
                                     android:fontFeatureSettings="tnum"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="12sp" />
+                                    android:textSize="11.5sp" />
 
                                 <TextView
                                     android:id="@+id/tv_root_status_oom"
@@ -406,7 +396,7 @@
                                     android:layout_marginTop="2dp"
                                     android:fontFeatureSettings="tnum"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="12sp" />
+                                    android:textSize="11.5sp" />
 
                                 <TextView
                                     android:id="@+id/tv_root_status_doze"
@@ -414,7 +404,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="12sp" />
+                                    android:textSize="11.5sp" />
 
                                 <TextView
                                     android:id="@+id/tv_root_status_oem"
@@ -422,7 +412,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="12sp"
+                                    android:textSize="11.5sp"
                                     android:visibility="gone" />
 
                                 <TextView
@@ -431,7 +421,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="12sp"
+                                    android:textSize="11.5sp"
                                     android:visibility="gone" />
 
                             </LinearLayout>
@@ -441,13 +431,13 @@
                                 android:id="@+id/tv_root_exclude_recents_hint"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
+                                android:layout_marginTop="6dp"
                                 android:background="@drawable/bg_inner_block"
                                 android:backgroundTint="@color/status_warning_container"
-                                android:padding="10dp"
+                                android:padding="8dp"
                                 android:text="@string/root_exclude_recents_hint"
                                 android:textColor="@color/status_warning_on"
-                                android:textSize="12sp"
+                                android:textSize="11.5sp"
                                 android:visibility="gone" />
 
                         </LinearLayout>
@@ -456,7 +446,7 @@
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="6dp"
                             android:background="@color/md_outline_variant" />
 
                         <LinearLayout
@@ -467,10 +457,10 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="@dimen/touch_target_min"
+                            android:minHeight="40dp"
                             android:orientation="horizontal"
-                            android:paddingTop="8dp"
-                            android:paddingBottom="8dp">
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -483,7 +473,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/settings_non_root_keep_alive"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="14sp"
+                                    android:textSize="13.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -492,14 +482,14 @@
                                     android:layout_marginTop="2dp"
                                     android:text="@string/settings_non_root_keep_alive_tips"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="12sp" />
+                                    android:textSize="11.5sp" />
 
                             </LinearLayout>
 
                             <ImageView
                                 android:id="@+id/iv_non_root_chevron"
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_arrow_forward_small"
                                 app:tint="@color/md_on_surface_variant" />
@@ -518,15 +508,15 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:paddingTop="2dp"
+                                android:paddingBottom="2dp">
 
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
@@ -535,7 +525,7 @@
                                         android:layout_height="wrap_content"
                                         android:text="@string/auto_startup"
                                         android:textColor="@color/md_on_surface"
-                                        android:textSize="14sp" />
+                                        android:textSize="13.5sp" />
 
                                     <TextView
                                         android:id="@+id/tv_auto_startup"
@@ -544,7 +534,7 @@
                                         android:layout_marginTop="2dp"
                                         android:text="@string/auto_startup"
                                         android:textColor="@color/md_on_surface_variant"
-                                        android:textSize="12sp" />
+                                        android:textSize="11.5sp" />
 
                                 </LinearLayout>
 
@@ -562,15 +552,15 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:paddingTop="2dp"
+                                android:paddingBottom="2dp">
 
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
@@ -579,7 +569,7 @@
                                         android:layout_height="wrap_content"
                                         android:text="@string/battery_setting"
                                         android:textColor="@color/md_on_surface"
-                                        android:textSize="14sp" />
+                                        android:textSize="13.5sp" />
 
                                     <TextView
                                         android:layout_width="match_parent"
@@ -587,7 +577,7 @@
                                         android:layout_marginTop="2dp"
                                         android:text="@string/battery_setting_tips"
                                         android:textColor="@color/md_on_surface_variant"
-                                        android:textSize="12sp" />
+                                        android:textSize="11.5sp" />
 
                                 </LinearLayout>
 
@@ -605,15 +595,15 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:paddingTop="2dp"
+                                android:paddingBottom="2dp">
 
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
@@ -622,7 +612,7 @@
                                         android:layout_height="wrap_content"
                                         android:text="@string/enable_exclude_from_recents"
                                         android:textColor="@color/md_on_surface"
-                                        android:textSize="14sp" />
+                                        android:textSize="13.5sp" />
 
                                     <TextView
                                         android:layout_width="match_parent"
@@ -630,7 +620,7 @@
                                         android:layout_marginTop="2dp"
                                         android:text="@string/enable_exclude_from_recents_tips"
                                         android:textColor="@color/md_on_surface_variant"
-                                        android:textSize="12sp" />
+                                        android:textSize="11.5sp" />
 
                                 </LinearLayout>
 
@@ -647,15 +637,15 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
-                                android:minHeight="@dimen/touch_target_min"
+                                android:minHeight="40dp"
                                 android:orientation="horizontal"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:paddingTop="2dp"
+                                android:paddingBottom="2dp">
 
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="12dp"
+                                    android:layout_marginEnd="10dp"
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
@@ -664,7 +654,7 @@
                                         android:layout_height="wrap_content"
                                         android:text="@string/enable_cactus"
                                         android:textColor="@color/md_on_surface"
-                                        android:textSize="14sp" />
+                                        android:textSize="13.5sp" />
 
                                     <TextView
                                         android:layout_width="match_parent"
@@ -672,7 +662,7 @@
                                         android:layout_marginTop="2dp"
                                         android:text="@string/enable_cactus_tips"
                                         android:textColor="@color/md_on_surface_variant"
-                                        android:textSize="12sp" />
+                                        android:textSize="11.5sp" />
 
                                 </LinearLayout>
 
@@ -689,7 +679,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical"
-                                android:paddingStart="12dp"
+                                android:paddingStart="10dp"
                                 android:visibility="gone"
                                 tools:ignore="RtlSymmetry">
 
@@ -697,7 +687,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:gravity="center_vertical"
-                                    android:minHeight="@dimen/touch_target_min"
+                                    android:minHeight="38dp"
                                     android:orientation="horizontal">
 
                                     <TextView
@@ -706,7 +696,7 @@
                                         android:layout_weight="1"
                                         android:text="@string/play_silence_music"
                                         android:textColor="@color/md_on_surface_variant"
-                                        android:textSize="13sp" />
+                                        android:textSize="12.5sp" />
 
                                     <com.google.android.material.materialswitch.MaterialSwitch
                                         android:id="@+id/scb_play_silence_music"
@@ -735,7 +725,7 @@
                                             android:layout_weight="1"
                                             android:text="@string/music_interval"
                                             android:textColor="@color/md_on_surface_variant"
-                                            android:textSize="13sp" />
+                                            android:textSize="12.5sp" />
 
                                         <TextView
                                             android:id="@+id/tv_music_interval_value"
@@ -743,7 +733,7 @@
                                             android:layout_height="wrap_content"
                                             android:fontFeatureSettings="tnum"
                                             android:textColor="@color/md_primary"
-                                            android:textSize="13sp"
+                                            android:textSize="12.5sp"
                                             android:textStyle="bold" />
 
                                     </LinearLayout>
@@ -764,7 +754,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:gravity="center_vertical"
-                                    android:minHeight="@dimen/touch_target_min"
+                                    android:minHeight="38dp"
                                     android:orientation="horizontal"
                                     android:visibility="gone">
 
@@ -774,7 +764,7 @@
                                         android:layout_weight="1"
                                         android:text="@string/one_pixel_activity"
                                         android:textColor="@color/md_on_surface_variant"
-                                        android:textSize="13sp" />
+                                        android:textSize="12.5sp" />
 
                                     <com.google.android.material.materialswitch.MaterialSwitch
                                         android:id="@+id/scb_one_pixel_activity"
@@ -798,13 +788,13 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="8dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="6dp"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
                 android:text="@string/settings_section_sources"
                 android:textColor="@color/md_primary"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
@@ -816,20 +806,20 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <!-- SMS Forwarding -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -838,7 +828,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/forward_sms"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -847,7 +837,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/forward_sms_tips"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
@@ -862,8 +852,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="10dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Call Forwarding -->
@@ -871,13 +861,13 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -886,7 +876,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/forward_calls"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -895,7 +885,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/forward_calls_tips"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
@@ -912,9 +902,9 @@
                         android:id="@+id/cg_call_types"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        app:chipSpacingHorizontal="8dp"
-                        app:chipSpacingVertical="4dp">
+                        android:layout_marginTop="6dp"
+                        app:chipSpacingHorizontal="6dp"
+                        app:chipSpacingVertical="6dp">
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chip_call_type3"
@@ -969,8 +959,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="10dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- App Notification Forwarding -->
@@ -978,13 +968,13 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -993,7 +983,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/forward_app_notify"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -1002,7 +992,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/forward_app_notify_tips"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
@@ -1019,7 +1009,7 @@
                         android:id="@+id/layout_optional_action"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="4dp"
                         android:orientation="vertical"
                         android:visibility="gone">
 
@@ -1027,17 +1017,17 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
-                            android:minHeight="@dimen/touch_target_min"
+                            android:minHeight="40dp"
                             android:orientation="horizontal">
 
                             <TextView
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginEnd="12dp"
+                                android:layout_marginEnd="10dp"
                                 android:layout_weight="1"
                                 android:text="@string/cancel_app_notify"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="14sp" />
+                                android:textSize="13sp" />
 
                             <com.google.android.material.materialswitch.MaterialSwitch
                                 android:id="@+id/scb_cancel_app_notify"
@@ -1051,17 +1041,17 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
-                            android:minHeight="@dimen/touch_target_min"
+                            android:minHeight="40dp"
                             android:orientation="horizontal">
 
                             <TextView
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginEnd="12dp"
+                                android:layout_marginEnd="10dp"
                                 android:layout_weight="1"
                                 android:text="@string/not_user_present"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="14sp" />
+                                android:textSize="13sp" />
 
                             <com.google.android.material.materialswitch.MaterialSwitch
                                 android:id="@+id/scb_not_user_present"
@@ -1075,7 +1065,7 @@
                             style="@style/Widget.SmsF.TextInputLayout"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="6dp"
                             android:hint="@string/app_notify_blacklist"
                             app:endIconMode="clear_text"
                             app:helperText="@string/app_notify_blacklist_hint">
@@ -1096,7 +1086,7 @@
                             style="@style/Widget.SmsF.TextInputLayout"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="8dp"
                             android:hint="@string/extra_app"
                             app:endIconMode="clear_text"
                             app:helperText="@string/extra_app_hint">
@@ -1113,31 +1103,58 @@
 
                         </com.google.android.material.textfield.TextInputLayout>
 
+                        <!-- M3 Searchable App Picker Trigger -->
                         <LinearLayout
                             android:id="@+id/layout_sp_app"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
+                            android:orientation="vertical"
                             android:visibility="gone">
 
                             <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/choose_app"
-                                android:textColor="@color/md_on_surface_variant"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-
-                            <com.xuexiang.xui.widget.spinner.editspinner.EditSpinner
-                                android:id="@+id/sp_app"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                app:es_hint="@string/choose_app_hint"
-                                app:es_maxLength="20"
-                                app:es_maxLine="1" />
+                                android:layout_marginBottom="4dp"
+                                android:text="@string/choose_app"
+                                android:textColor="@color/md_on_surface_variant"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+
+                            <LinearLayout
+                                android:id="@+id/row_pick_app"
+                                style="@style/Widget.SmsF.PickerTrigger"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content">
+
+                                <ImageView
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:layout_marginEnd="8dp"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_search"
+                                    app:tint="@color/md_on_surface_variant" />
+
+                                <TextView
+                                    android:id="@+id/tv_pick_app_hint"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="@string/choose_app_hint"
+                                    android:textColor="@color/md_on_surface_variant"
+                                    android:textSize="13sp" />
+
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_marginStart="6dp"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/md_on_surface_variant" />
+
+                            </LinearLayout>
 
                         </LinearLayout>
 
@@ -1151,13 +1168,13 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="8dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="6dp"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
                 android:text="@string/settings_section_template"
                 android:textColor="@color/md_primary"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
@@ -1169,19 +1186,19 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -1190,7 +1207,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/template_enable_title"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -1199,7 +1216,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/template_enable_tips"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
@@ -1221,8 +1238,8 @@
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="10dp"
-                            android:layout_marginBottom="12dp"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginBottom="8dp"
                             android:background="@color/md_outline_variant" />
 
                         <TextView
@@ -1230,7 +1247,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/template_preset_label"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -1238,8 +1255,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            app:chipSpacingHorizontal="8dp"
-                            app:chipSpacingVertical="4dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="6dp"
                             app:selectionRequired="true"
                             app:singleSelection="true" />
 
@@ -1247,15 +1264,15 @@
                             android:id="@+id/tv_template_preset_subtitle"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="5dp"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="12sp" />
+                            android:textSize="11.5sp" />
 
-                        <!-- Sample Type Switcher & Lock-Screen Collapse Toggle -->
+                        <!-- Sample Type Switcher & Compact Lock-Screen Collapse Pill Toggle -->
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="10dp"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
@@ -1281,8 +1298,7 @@
                                         android:layout_height="wrap_content"
                                         android:checkable="true"
                                         android:checked="true"
-                                        android:text="@string/template_sample_sms"
-                                        android:textSize="12sp" />
+                                        android:text="@string/template_sample_sms" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chip_sample_call"
@@ -1290,8 +1306,7 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:checkable="true"
-                                        android:text="@string/template_sample_call"
-                                        android:textSize="12sp" />
+                                        android:text="@string/template_sample_call" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chip_sample_app"
@@ -1299,25 +1314,29 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:checkable="true"
-                                        android:text="@string/template_sample_app"
-                                        android:textSize="12sp" />
+                                        android:text="@string/template_sample_app" />
 
                                 </com.google.android.material.chip.ChipGroup>
 
                             </HorizontalScrollView>
 
-                            <com.google.android.material.button.MaterialButton
+                            <TextView
                                 android:id="@+id/btn_preview_expand_toggle"
-                                style="@style/Widget.SmsF.Button.Text"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="4dp"
-                                android:minWidth="0dp"
-                                android:minHeight="36dp"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="4dp"
-                                android:text="@string/template_preview_collapse"
-                                android:textSize="12sp" />
+                                android:layout_marginStart="6dp"
+                                android:background="@drawable/bg_pill_badge"
+                                android:backgroundTint="@color/md_primary_container"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:paddingStart="10dp"
+                                android:paddingTop="3dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="3dp"
+                                android:text="@string/template_preview_expand"
+                                android:textColor="@color/md_on_primary_container"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
 
                         </LinearLayout>
 
@@ -1327,7 +1346,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
                             app:cardBackgroundColor="@color/md_surface_container_high"
-                            app:cardCornerRadius="20dp"
+                            app:cardCornerRadius="14dp"
                             app:cardElevation="0dp"
                             app:strokeColor="@color/md_outline_variant"
                             app:strokeWidth="1dp">
@@ -1336,7 +1355,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical"
-                                android:padding="14dp">
+                                android:padding="10dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -1344,27 +1363,25 @@
                                     android:gravity="top"
                                     android:orientation="horizontal">
 
-                                    <com.google.android.material.card.MaterialCardView
-                                        android:layout_width="36dp"
-                                        android:layout_height="36dp"
-                                        app:cardBackgroundColor="@color/md_surface_card"
-                                        app:cardCornerRadius="10dp"
-                                        app:cardElevation="0dp"
-                                        app:strokeWidth="0dp">
+                                    <FrameLayout
+                                        android:layout_width="30dp"
+                                        android:layout_height="30dp"
+                                        android:background="@drawable/bg_inner_block"
+                                        android:backgroundTint="@color/md_surface_card">
 
                                         <ImageView
-                                            android:layout_width="match_parent"
-                                            android:layout_height="match_parent"
+                                            android:layout_width="20dp"
+                                            android:layout_height="20dp"
+                                            android:layout_gravity="center"
                                             android:contentDescription="@string/app_name"
-                                            android:padding="4dp"
-                                            android:src="@mipmap/ic_launcher" />
+                                            android:src="@drawable/icon_bark" />
 
-                                    </com.google.android.material.card.MaterialCardView>
+                                    </FrameLayout>
 
                                     <LinearLayout
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginStart="10dp"
+                                        android:layout_marginStart="8dp"
                                         android:layout_weight="1"
                                         android:orientation="vertical">
 
@@ -1378,12 +1395,12 @@
                                                 android:id="@+id/tv_preview_title"
                                                 android:layout_width="0dp"
                                                 android:layout_height="wrap_content"
-                                                android:layout_marginEnd="8dp"
+                                                android:layout_marginEnd="6dp"
                                                 android:layout_weight="1"
                                                 android:ellipsize="end"
                                                 android:maxLines="1"
                                                 android:textColor="@color/md_on_surface"
-                                                android:textSize="14sp"
+                                                android:textSize="12.5sp"
                                                 android:textStyle="bold" />
 
                                             <TextView
@@ -1391,7 +1408,7 @@
                                                 android:layout_height="wrap_content"
                                                 android:text="@string/template_preview_just_now"
                                                 android:textColor="@color/md_on_surface_variant"
-                                                android:textSize="11sp" />
+                                                android:textSize="10.5sp" />
 
                                         </LinearLayout>
 
@@ -1399,12 +1416,12 @@
                                             android:id="@+id/tv_preview_body"
                                             android:layout_width="match_parent"
                                             android:layout_height="wrap_content"
-                                            android:layout_marginTop="3dp"
+                                            android:layout_marginTop="2dp"
                                             android:ellipsize="end"
-                                            android:lineSpacingExtra="2dp"
+                                            android:lineSpacingExtra="1.5dp"
                                             android:maxLines="2"
                                             android:textColor="@color/md_on_surface"
-                                            android:textSize="13sp" />
+                                            android:textSize="12sp" />
 
                                     </LinearLayout>
 
@@ -1414,16 +1431,16 @@
                                     android:id="@+id/tv_preview_otp_badge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="10dp"
+                                    android:layout_marginTop="8dp"
                                     android:background="@drawable/bg_pill_badge"
                                     android:backgroundTint="@color/status_success_container"
                                     android:fontFeatureSettings="tnum"
-                                    android:paddingStart="10dp"
-                                    android:paddingTop="3dp"
-                                    android:paddingEnd="10dp"
-                                    android:paddingBottom="3dp"
+                                    android:paddingStart="8dp"
+                                    android:paddingTop="2dp"
+                                    android:paddingEnd="8dp"
+                                    android:paddingBottom="2dp"
                                     android:textColor="@color/status_success_on"
-                                    android:textSize="11sp"
+                                    android:textSize="10.5sp"
                                     android:visibility="gone" />
 
                             </LinearLayout>
@@ -1435,17 +1452,15 @@
                             style="@style/Widget.SmsF.Button.Tonal"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:minHeight="40dp"
-                            android:text="@string/template_customize_from_preset"
-                            android:textSize="13sp" />
+                            android:layout_marginTop="8dp"
+                            android:text="@string/template_customize_from_preset" />
 
                         <!-- Custom Title & Body Editors (auto-expanded when Custom preset is active) -->
                         <LinearLayout
                             android:id="@+id/layout_custom_template_editors"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="8dp"
                             android:orientation="vertical"
                             android:visibility="gone">
 
@@ -1463,7 +1478,7 @@
                                     android:inputType="text"
                                     android:singleLine="true"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="13sp"
+                                    android:textSize="12.5sp"
                                     android:typeface="monospace" />
 
                             </com.google.android.material.textfield.TextInputLayout>
@@ -1472,7 +1487,7 @@
                                 style="@style/Widget.SmsF.TextInputLayout"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
+                                android:layout_marginTop="8dp"
                                 android:hint="@string/template_body_hint"
                                 app:endIconMode="clear_text">
 
@@ -1484,7 +1499,7 @@
                                     android:inputType="textMultiLine"
                                     android:minLines="3"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="13sp"
+                                    android:textSize="12.5sp"
                                     android:typeface="monospace" />
 
                             </com.google.android.material.textfield.TextInputLayout>
@@ -1492,18 +1507,18 @@
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
+                                android:layout_marginTop="8dp"
                                 android:text="@string/template_insert_tag_label"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                             <com.google.android.material.chip.ChipGroup
                                 android:id="@+id/cg_template_tags"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                app:chipSpacingHorizontal="6dp"
-                                app:chipSpacingVertical="4dp" />
+                                android:layout_marginTop="5dp"
+                                app:chipSpacingHorizontal="5dp"
+                                app:chipSpacingVertical="5dp" />
 
                         </LinearLayout>
 
@@ -1517,13 +1532,13 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="8dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="6dp"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
                 android:text="@string/settings_section_policy"
                 android:textColor="@color/md_primary"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
@@ -1535,7 +1550,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <!-- Duplicate Filter Row -->
                     <LinearLayout
@@ -1546,15 +1561,15 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="2dp"
+                        android:paddingBottom="2dp">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -1563,7 +1578,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/filtering_duplicate_messages"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -1573,13 +1588,13 @@
                                 android:layout_marginTop="2dp"
                                 android:fontFeatureSettings="tnum"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_arrow_forward_small"
                             app:tint="@color/md_on_surface_variant" />
@@ -1589,8 +1604,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="8dp"
-                        android:layout_marginBottom="8dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Silent Period Row -->
@@ -1602,15 +1617,15 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="2dp"
+                        android:paddingBottom="2dp">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -1619,7 +1634,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/silent_time_period"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -1629,13 +1644,13 @@
                                 android:layout_marginTop="2dp"
                                 android:fontFeatureSettings="tnum"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_arrow_forward_small"
                             app:tint="@color/md_on_surface_variant" />
@@ -1646,17 +1661,17 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="38dp"
                         android:orientation="horizontal">
 
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:text="@string/silent_time_period_logs"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="13sp" />
+                            android:textSize="12.5sp" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/scb_silent_period_logs"
@@ -1669,8 +1684,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="8dp"
-                        android:layout_marginBottom="8dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Retry & Timeout Row -->
@@ -1682,15 +1697,15 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="2dp"
+                        android:paddingBottom="2dp">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -1699,7 +1714,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/retry_interval"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -1709,13 +1724,13 @@
                                 android:layout_marginTop="2dp"
                                 android:fontFeatureSettings="tnum"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_arrow_forward_small"
                             app:tint="@color/md_on_surface_variant" />
@@ -1732,21 +1747,21 @@
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="8dp"
-                            android:layout_marginBottom="8dp"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginBottom="6dp"
                             android:background="@color/md_outline_variant" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
-                            android:minHeight="@dimen/touch_target_min"
+                            android:minHeight="40dp"
                             android:orientation="horizontal">
 
                             <LinearLayout
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginEnd="12dp"
+                                android:layout_marginEnd="10dp"
                                 android:layout_weight="1"
                                 android:orientation="vertical">
 
@@ -1755,7 +1770,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/close_to_earpiece_turn_off_screen"
                                     android:textColor="@color/md_on_surface"
-                                    android:textSize="15sp"
+                                    android:textSize="13.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -1764,7 +1779,7 @@
                                     android:layout_marginTop="2dp"
                                     android:text="@string/close_to_earpiece_turn_off_screen_tips"
                                     android:textColor="@color/md_on_surface_variant"
-                                    android:textSize="12sp" />
+                                    android:textSize="11.5sp" />
 
                             </LinearLayout>
 
@@ -1786,13 +1801,13 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="8dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="6dp"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
                 android:text="@string/settings_section_device"
                 android:textColor="@color/md_primary"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
@@ -1804,7 +1819,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <!-- Device Mark -->
                     <LinearLayout
@@ -1827,38 +1842,41 @@
                                 android:layout_height="wrap_content"
                                 android:singleLine="true"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="14sp" />
+                                android:textSize="13sp" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_extra_device_mark"
                             style="@style/Widget.SmsF.Button.Tonal"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:minWidth="0dp"
-                            android:minHeight="48dp"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:text="@string/refresh"
-                            android:textSize="13sp" />
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="6dp"
+                            android:contentDescription="@string/refresh"
+                            android:paddingStart="0dp"
+                            android:paddingEnd="0dp"
+                            app:icon="@drawable/ic_refresh"
+                            app:iconGravity="textStart"
+                            app:iconPadding="0dp"
+                            app:iconSize="18dp"
+                            app:iconTint="@color/md_on_primary_container" />
 
                     </LinearLayout>
 
-                    <!-- SIM1 -->
+                    <!-- SIM1 (Compact 68dp SubId + spacious Remark + 36dp icon refresh) -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <com.google.android.material.textfield.TextInputLayout
                             style="@style/Widget.SmsF.TextInputLayout"
-                            android:layout_width="82dp"
+                            android:layout_width="68dp"
                             android:layout_height="wrap_content"
-                            android:hint="@string/sim_sub_id">
+                            android:hint="@string/sim_sub_id"
+                            app:endIconMode="none">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/et_subid_sim1"
@@ -1870,7 +1888,7 @@
                                 android:inputType="number"
                                 android:singleLine="true"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="14sp" />
+                                android:textSize="13sp" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
@@ -1878,7 +1896,7 @@
                             style="@style/Widget.SmsF.TextInputLayout"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="6dp"
                             android:layout_weight="1"
                             android:hint="@string/sim1_remark"
                             app:endIconMode="clear_text">
@@ -1889,39 +1907,42 @@
                                 android:layout_height="wrap_content"
                                 android:singleLine="true"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="14sp" />
+                                android:textSize="13sp" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_extra_sim1"
                             style="@style/Widget.SmsF.Button.Tonal"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:minWidth="0dp"
-                            android:minHeight="48dp"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:text="@string/refresh"
-                            android:textSize="13sp" />
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="6dp"
+                            android:contentDescription="@string/refresh"
+                            android:paddingStart="0dp"
+                            android:paddingEnd="0dp"
+                            app:icon="@drawable/ic_refresh"
+                            app:iconGravity="textStart"
+                            app:iconPadding="0dp"
+                            app:iconSize="18dp"
+                            app:iconTint="@color/md_on_primary_container" />
 
                     </LinearLayout>
 
-                    <!-- SIM2 -->
+                    <!-- SIM2 (Compact 68dp SubId + spacious Remark + 36dp icon refresh) -->
                     <LinearLayout
                         android:id="@+id/layout_sim2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <com.google.android.material.textfield.TextInputLayout
                             style="@style/Widget.SmsF.TextInputLayout"
-                            android:layout_width="82dp"
+                            android:layout_width="68dp"
                             android:layout_height="wrap_content"
-                            android:hint="@string/sim_sub_id">
+                            android:hint="@string/sim_sub_id"
+                            app:endIconMode="none">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/et_subid_sim2"
@@ -1933,7 +1954,7 @@
                                 android:inputType="number"
                                 android:singleLine="true"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="14sp" />
+                                android:textSize="13sp" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
@@ -1941,7 +1962,7 @@
                             style="@style/Widget.SmsF.TextInputLayout"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="6dp"
                             android:layout_weight="1"
                             android:hint="@string/sim2_remark"
                             app:endIconMode="clear_text">
@@ -1952,22 +1973,24 @@
                                 android:layout_height="wrap_content"
                                 android:singleLine="true"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="14sp" />
+                                android:textSize="13sp" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_extra_sim2"
                             style="@style/Widget.SmsF.Button.Tonal"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:minWidth="0dp"
-                            android:minHeight="48dp"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:text="@string/refresh"
-                            android:textSize="13sp" />
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="6dp"
+                            android:contentDescription="@string/refresh"
+                            android:paddingStart="0dp"
+                            android:paddingEnd="0dp"
+                            app:icon="@drawable/ic_refresh"
+                            app:iconGravity="textStart"
+                            app:iconPadding="0dp"
+                            app:iconSize="18dp"
+                            app:iconTint="@color/md_on_primary_container" />
 
                     </LinearLayout>
 
@@ -1976,7 +1999,7 @@
                         style="@style/Widget.SmsF.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
                         android:hint="@string/notify_content_label"
                         app:endIconMode="clear_text">
 
@@ -1987,7 +2010,7 @@
                             android:inputType="textMultiLine"
                             android:minLines="1"
                             android:textColor="@color/md_on_surface"
-                            android:textSize="14sp" />
+                            android:textSize="13sp" />
 
                     </com.google.android.material.textfield.TextInputLayout>
 
@@ -1999,13 +2022,13 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="8dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="6dp"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
                 android:text="@string/settings_section_tools"
                 android:textColor="@color/md_primary"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
@@ -2017,7 +2040,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <!-- Installed Apps List Row -->
                     <LinearLayout
@@ -2028,15 +2051,15 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="2dp"
+                        android:paddingBottom="2dp">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -2045,7 +2068,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/settings_installed_apps_title"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -2054,13 +2077,13 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/settings_installed_apps_tips"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_arrow_forward_small"
                             app:tint="@color/md_on_surface_variant" />
@@ -2072,17 +2095,17 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="38dp"
                         android:orientation="horizontal">
 
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:text="@string/load_app_list"
                             android:textColor="@color/md_on_surface_variant"
-                            android:textSize="13sp" />
+                            android:textSize="12.5sp" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/sb_enable_load_app_list"
@@ -2096,7 +2119,8 @@
                         android:id="@+id/cg_load_app_types"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        app:chipSpacingHorizontal="8dp">
+                        android:layout_marginTop="2dp"
+                        app:chipSpacingHorizontal="6dp">
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chip_load_user_app"
@@ -2119,8 +2143,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="10dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Local Backup & Restore (JSON) Row -->
@@ -2132,15 +2156,15 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="2dp"
+                        android:paddingBottom="2dp">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -2149,7 +2173,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/settings_backup_restore_title"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -2158,13 +2182,13 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/settings_backup_restore_tips"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_arrow_forward_small"
                             app:tint="@color/md_on_surface_variant" />
@@ -2174,8 +2198,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="10dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Appearance Theme Mode Segmented Selector -->
@@ -2184,14 +2208,14 @@
                         android:layout_height="wrap_content"
                         android:text="@string/settings_theme_title"
                         android:textColor="@color/md_on_surface"
-                        android:textSize="15sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButtonToggleGroup
                         android:id="@+id/toggle_theme_mode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         app:selectionRequired="true"
                         app:singleSelection="true">
 
@@ -2204,12 +2228,12 @@
                             android:ellipsize="end"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            android:minHeight="44dp"
+                            android:minHeight="36dp"
                             android:paddingStart="6dp"
                             android:paddingEnd="6dp"
                             android:singleLine="true"
                             android:text="@string/settings_theme_system"
-                            android:textSize="13sp" />
+                            android:textSize="12.5sp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_theme_light"
@@ -2220,12 +2244,12 @@
                             android:ellipsize="end"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            android:minHeight="44dp"
+                            android:minHeight="36dp"
                             android:paddingStart="6dp"
                             android:paddingEnd="6dp"
                             android:singleLine="true"
                             android:text="@string/settings_theme_light"
-                            android:textSize="13sp" />
+                            android:textSize="12.5sp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_theme_dark"
@@ -2236,20 +2260,20 @@
                             android:ellipsize="end"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            android:minHeight="44dp"
+                            android:minHeight="36dp"
                             android:paddingStart="6dp"
                             android:paddingEnd="6dp"
                             android:singleLine="true"
                             android:text="@string/settings_theme_dark"
-                            android:textSize="13sp" />
+                            android:textSize="12.5sp" />
 
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="12dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Multi-Language Picker -->
@@ -2258,7 +2282,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/multi_languages"
                         android:textColor="@color/md_on_surface"
-                        android:textSize="15sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -2267,15 +2291,15 @@
                         android:layout_marginTop="2dp"
                         android:text="@string/multi_languages_tips"
                         android:textColor="@color/md_on_surface_variant"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
                     <com.google.android.material.chip.ChipGroup
                         android:id="@+id/cg_languages"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        app:chipSpacingHorizontal="8dp"
-                        app:chipSpacingVertical="4dp"
+                        android:layout_marginTop="6dp"
+                        app:chipSpacingHorizontal="6dp"
+                        app:chipSpacingVertical="6dp"
                         app:selectionRequired="true"
                         app:singleSelection="true">
 
@@ -2316,8 +2340,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="10dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Debug Mode & Export Log -->
@@ -2325,13 +2349,13 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -2340,7 +2364,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/debug_mode"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -2349,7 +2373,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/debug_mode_tips"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
@@ -2358,11 +2382,7 @@
                             style="@style/Widget.SmsF.Button.Outlined"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:minWidth="0dp"
-                            android:minHeight="40dp"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
+                            android:layout_marginEnd="6dp"
                             android:text="@string/export"
                             android:textSize="12sp" />
 
@@ -2377,8 +2397,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="10dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Minimal About & Clear Cache Row -->
@@ -2390,15 +2410,15 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
-                        android:minHeight="@dimen/touch_target_min"
+                        android:minHeight="40dp"
                         android:orientation="horizontal"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="2dp"
+                        android:paddingBottom="2dp">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -2407,7 +2427,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/settings_about_row_title"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -2417,13 +2437,13 @@
                                 android:layout_marginTop="2dp"
                                 android:fontFeatureSettings="tnum"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_arrow_forward_small"
                             app:tint="@color/md_on_surface_variant" />

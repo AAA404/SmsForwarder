@@ -5,8 +5,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.RadioGroup
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.viewModels
-import com.google.gson.Gson
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
@@ -26,6 +26,11 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.sender.SocketUtils
+import cn.ppps.forwarder.widget.PickerBottomSheet
+import cn.ppps.forwarder.widget.PickerOption
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.gson.Gson
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
@@ -33,8 +38,6 @@ import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
 import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.CompositeDisposable
@@ -51,7 +54,10 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
     private val disposables = CompositeDisposable()
-    private var activeDialog: MaterialDialog? = null
+    private var activeDialog: AlertDialog? = null
+    private var activeSheet: BottomSheetDialog? = null
+    private var inCharset: String = "UTF-8"
+    private var outCharset: String = "UTF-8"
 
     @JvmField
     @AutoWired(name = KEY_SENDER_ID)
@@ -86,9 +92,15 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
      */
     override fun initViews() {
         val b = binding ?: return
+        val defaultCharset = resources.getStringArray(R.array.charsets).firstOrNull() ?: "UTF-8"
+        inCharset = defaultCharset
+        outCharset = defaultCharset
+        b.tvInCharset.text = inCharset
+        b.tvOutCharset.text = outCharset
+
         //测试按钮增加倒计时，避免重复点击
         mCountDownHelper = CountDownButtonHelper(b.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
+        mCountDownHelper?.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
             override fun onCountDown(time: Int) {
                 val cur = binding ?: return
                 if (!isAdded) return
@@ -143,8 +155,10 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
                     cur.etResponse.setText(settingVo.response)
                     cur.etUsername.setText(settingVo.username)
                     cur.etPassword.setText(settingVo.password)
-                    cur.etInCharset.setSelectedItem(settingVo.inCharset)
-                    cur.etOutCharset.setSelectedItem(settingVo.outCharset)
+                    inCharset = settingVo.inCharset.trim().ifEmpty { defaultCharset }
+                    outCharset = settingVo.outCharset.trim().ifEmpty { defaultCharset }
+                    cur.tvInCharset.text = inCharset
+                    cur.tvOutCharset.text = outCharset
                     cur.etInMessageTopic.setText(settingVo.inMessageTopic)
                     cur.etOutMessageTopic.setText(settingVo.outMessageTopic)
                     cur.rgUriType.check(settingVo.getUriTypeCheckId())
@@ -163,6 +177,18 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
         b.btnTest.setOnClickListener(this)
         b.btnDel.setOnClickListener(this)
         b.btnSave.setOnClickListener(this)
+        b.btnInCharset.setOnClickListener {
+            showCharsetPicker(R.string.in_charset, inCharset) { picked ->
+                inCharset = picked
+                binding?.tvInCharset?.text = picked
+            }
+        }
+        b.btnOutCharset.setOnClickListener {
+            showCharsetPicker(R.string.out_charset, outCharset) { picked ->
+                outCharset = picked
+                binding?.tvOutCharset?.text = picked
+            }
+        }
         b.rgMethod.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
             binding?.layoutMqtt?.visibility = if (checkedId == R.id.rb_method_mqtt) View.VISIBLE else View.GONE
         }
@@ -199,11 +225,16 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
                     }
 
                     activeDialog?.dismiss()
-                    activeDialog = MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
+                    activeDialog = MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.delete_sender_title)
+                        .setMessage(R.string.delete_sender_tips)
+                        .setPositiveButton(R.string.lab_yes) { _, _ ->
+                            viewModel.delete(senderId)
+                            XToastUtils.success(R.string.delete_sender_toast)
+                            popToBack()
+                        }
+                        .setNegativeButton(R.string.lab_no, null)
+                        .show()
                     return
                 }
 
@@ -254,8 +285,8 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
         val response = b.etResponse.text.toString().trim()
         val username = b.etUsername.text.toString().trim()
         val password = b.etPassword.text.toString().trim()
-        val inCharset = b.etInCharset.text.toString().trim()
-        val outCharset = b.etOutCharset.text.toString().trim()
+        val selectedInCharset = inCharset.trim()
+        val selectedOutCharset = outCharset.trim()
         val inMessageTopic = b.etInMessageTopic.text.toString().trim()
         val outMessageTopic = b.etOutMessageTopic.text.toString().trim()
         val uriType = when (b.rgUriType.checkedRadioButtonId) {
@@ -275,13 +306,42 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
             throw Exception(getString(R.string.invalid_mqtt_message_topic))
         }
 
-        return SocketSetting(method, address, port.toInt(), msgTemplate, secret, response, username, password, inCharset, outCharset, inMessageTopic, outMessageTopic, uriType, path, clientId, qos, retained)
+        return SocketSetting(method, address, port.toInt(), msgTemplate, secret, response, username, password, selectedInCharset, selectedOutCharset, inMessageTopic, outMessageTopic, uriType, path, clientId, qos, retained)
+    }
+
+    private fun showCharsetPicker(titleRes: Int, current: String, onPicked: (String) -> Unit) {
+        val ctx = context ?: return
+        val baseCharsets = resources.getStringArray(R.array.charsets).toList()
+        val charsets = if (current.isNotBlank() && baseCharsets.none { it.equals(current, ignoreCase = true) }) {
+            listOf(current) + baseCharsets
+        } else {
+            baseCharsets
+        }
+        val options = charsets.map { charset ->
+            PickerOption(
+                id = charset,
+                title = charset,
+                selected = charset.equals(current, ignoreCase = true),
+            )
+        }
+        activeSheet?.dismiss()
+        activeSheet = PickerBottomSheet.show(
+            context = ctx,
+            title = getString(titleRes),
+            options = options,
+            onSelect = { picked ->
+                if (!isAdded || binding == null) return@show
+                onPicked(picked.id)
+            },
+        )
     }
 
     override fun onDestroyView() {
         disposables.clear()
         activeDialog?.dismiss()
         activeDialog = null
+        activeSheet?.dismiss()
+        activeSheet = null
         mCountDownHelper?.recycle()
         mCountDownHelper = null
         super.onDestroyView()

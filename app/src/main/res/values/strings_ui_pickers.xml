@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picker_search_hint">搜索关键词</string>
+    <string name="picker_empty_default">没有找到匹配项</string>
+    <string name="picker_count_format">%1$d 项</string>
+    <string name="picker_count_filtered_format">%1$d / %2$d</string>
+    <string name="picker_close">关闭</string>
+    <string name="picker_cancel">取消</string>
+    <string name="picker_confirm">确定</string>
+    <string name="picker_quiet_hours_title">免打扰时段</string>
+    <string name="picker_quiet_hours_start">开始时间</string>
+    <string name="picker_quiet_hours_end">结束时间</string>
+    <string name="picker_quiet_hours_disable">关闭免打扰 (00:00–00:00)</string>
+    <string name="picker_quiet_hours_off_badge">已关闭</string>
+</resources>

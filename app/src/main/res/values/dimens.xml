@@ -2,17 +2,18 @@
 <resources>
 
     <!-- Material 3 Corner Radii -->
-    <dimen name="radius_hero">24dp</dimen>
-    <dimen name="radius_card">16dp</dimen>
-    <dimen name="radius_inner">12dp</dimen>
+    <dimen name="radius_sheet">20dp</dimen>
+    <dimen name="radius_hero">16dp</dimen>
+    <dimen name="radius_card">12dp</dimen>
+    <dimen name="radius_inner">10dp</dimen>
     <dimen name="radius_chip">8dp</dimen>
     <dimen name="radius_pill">999dp</dimen>
 
     <!-- Material 3 Spacing Grid -->
-    <dimen name="spacing_screen">16dp</dimen>
-    <dimen name="spacing_card_gap">12dp</dimen>
-    <dimen name="spacing_section_gap">16dp</dimen>
-    <dimen name="touch_target_min">48dp</dimen>
+    <dimen name="spacing_screen">12dp</dimen>
+    <dimen name="spacing_card_gap">8dp</dimen>
+    <dimen name="spacing_section_gap">12dp</dimen>
+    <dimen name="touch_target_min">42dp</dimen>
 
     <!-- Legacy Compatibility Dimens -->
     <dimen name="block_high_height">196dp</dimen>
@@ -32,9 +33,9 @@
     <dimen name="card_view_image_size">26dp</dimen>
     <dimen name="card_view_image_padding">2dp</dimen>
 
-    <dimen name="text_size_large">21sp</dimen>
-    <dimen name="text_size_big">18sp</dimen>
-    <dimen name="text_size_medium">15sp</dimen>
+    <dimen name="text_size_large">18sp</dimen>
+    <dimen name="text_size_big">16sp</dimen>
+    <dimen name="text_size_medium">13.5sp</dimen>
     <dimen name="text_size_small">12sp</dimen>
-    <dimen name="text_size_mini">9sp</dimen>
+    <dimen name="text_size_mini">11sp</dimen>
 </resources>

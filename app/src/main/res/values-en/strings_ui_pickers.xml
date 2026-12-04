@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picker_search_hint">Search…</string>
+    <string name="picker_empty_default">No matching items</string>
+    <string name="picker_count_format">%1$d items</string>
+    <string name="picker_count_filtered_format">%1$d / %2$d</string>
+    <string name="picker_close">Close</string>
+    <string name="picker_cancel">Cancel</string>
+    <string name="picker_confirm">Confirm</string>
+    <string name="picker_quiet_hours_title">Quiet Hours</string>
+    <string name="picker_quiet_hours_start">Start</string>
+    <string name="picker_quiet_hours_end">End</string>
+    <string name="picker_quiet_hours_disable">Turn Off Quiet Hours (00:00–00:00)</string>
+    <string name="picker_quiet_hours_off_badge">Off</string>
+</resources>

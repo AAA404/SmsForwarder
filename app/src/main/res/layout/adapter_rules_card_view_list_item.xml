@@ -16,10 +16,10 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingTop="14dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="14dp">
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="10dp">
 
         <!-- Top Row: Tonal Icon + Title/Meta + Direct Switch + Overflow -->
         <LinearLayout
@@ -30,15 +30,15 @@
 
             <FrameLayout
                 android:id="@+id/fl_rule_icon"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
                 android:background="@drawable/bg_inner_block"
                 android:backgroundTint="@color/cat_sms_container">
 
                 <ImageView
                     android:id="@+id/iv_rule_image"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
                     android:layout_gravity="center"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_sim"
@@ -49,7 +49,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -58,9 +58,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:textColor="@color/md_on_surface"
-                    android:textSize="15sp"
+                    android:textSize="13.5sp"
                     android:textStyle="bold"
                     tools:text="全部短信转发" />
 
@@ -68,7 +68,7 @@
                     android:id="@+id/ll_rule_badges"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="3dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:visibility="gone"
@@ -78,12 +78,12 @@
                         android:id="@+id/tv_badge_sim"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="5dp"
                         android:background="@drawable/bg_pill_badge"
                         android:backgroundTint="@color/md_surface_inner_block"
-                        android:paddingStart="7dp"
+                        android:paddingStart="6dp"
                         android:paddingTop="1dp"
-                        android:paddingEnd="7dp"
+                        android:paddingEnd="6dp"
                         android:paddingBottom="1dp"
                         android:textColor="@color/md_on_surface_variant"
                         android:textSize="10sp"
@@ -96,12 +96,12 @@
                         android:id="@+id/tv_badge_template"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="5dp"
                         android:background="@drawable/bg_pill_badge"
                         android:backgroundTint="@color/md_primary_container"
-                        android:paddingStart="7dp"
+                        android:paddingStart="6dp"
                         android:paddingTop="1dp"
-                        android:paddingEnd="7dp"
+                        android:paddingEnd="6dp"
                         android:paddingBottom="1dp"
                         android:text="@string/ui_rules_badge_template"
                         android:textColor="@color/md_on_primary_container"
@@ -113,12 +113,12 @@
                         android:id="@+id/tv_badge_regex"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="5dp"
                         android:background="@drawable/bg_pill_badge"
                         android:backgroundTint="@color/md_tertiary_container"
-                        android:paddingStart="7dp"
+                        android:paddingStart="6dp"
                         android:paddingTop="1dp"
-                        android:paddingEnd="7dp"
+                        android:paddingEnd="6dp"
                         android:paddingBottom="1dp"
                         android:text="@string/ui_rules_badge_regex"
                         android:textColor="@color/md_on_tertiary_container"
@@ -132,9 +132,9 @@
                         android:layout_height="wrap_content"
                         android:background="@drawable/bg_pill_badge"
                         android:backgroundTint="@color/status_warning_container"
-                        android:paddingStart="7dp"
+                        android:paddingStart="6dp"
                         android:paddingTop="1dp"
-                        android:paddingEnd="7dp"
+                        android:paddingEnd="6dp"
                         android:paddingBottom="1dp"
                         android:text="@string/ui_rules_badge_silent"
                         android:textColor="@color/status_warning_on"
@@ -151,14 +151,16 @@
                 style="@style/Widget.SmsF.Switch"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" />
+                android:layout_marginStart="4dp" />
 
             <ImageButton
                 android:id="@+id/btn_more"
-                android:layout_width="40dp"
-                android:layout_height="@dimen/touch_target_min"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/ui_action_more"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_more_vert"
                 app:tint="@color/md_on_surface_variant" />
 
@@ -169,17 +171,18 @@
             android:id="@+id/layout_flow_box"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:layout_marginEnd="6dp"
             android:background="@drawable/bg_inner_block"
             android:orientation="vertical"
-            android:paddingStart="12dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="10dp">
+            android:paddingStart="10dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="7dp">
 
-            <!-- IF Row -->
+            <!-- IF Row (hidden automatically when custom rule title is blank to avoid duplication) -->
             <LinearLayout
+                android:id="@+id/ll_rule_if_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="top"
@@ -191,9 +194,9 @@
                     android:layout_marginTop="1dp"
                     android:background="@drawable/bg_pill_badge"
                     android:backgroundTint="@color/md_secondary_container"
-                    android:paddingStart="7dp"
+                    android:paddingStart="6dp"
                     android:paddingTop="1dp"
-                    android:paddingEnd="7dp"
+                    android:paddingEnd="6dp"
                     android:paddingBottom="1dp"
                     android:text="@string/ui_rules_if_badge"
                     android:textColor="@color/md_on_secondary_container"
@@ -205,28 +208,29 @@
                     android:id="@+id/tv_rule_match"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:ellipsize="end"
-                    android:lineSpacingExtra="2dp"
+                    android:lineSpacingExtra="1.5dp"
                     android:maxLines="2"
                     android:textColor="@color/md_on_surface"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     tools:text="当 短信内容 包含 验证码" />
 
             </LinearLayout>
 
             <!-- THEN Row -->
             <LinearLayout
+                android:id="@+id/ll_rule_then_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
                     android:src="@drawable/ic_arrow_forward_small"
                     app:tint="@color/md_primary"
                     tools:ignore="ContentDescription" />
@@ -235,10 +239,10 @@
                     android:id="@+id/layout_Senders"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    app:chipSpacingHorizontal="6dp"
-                    app:chipSpacingVertical="6dp" />
+                    app:chipSpacingHorizontal="5dp"
+                    app:chipSpacingVertical="4dp" />
 
             </LinearLayout>
 

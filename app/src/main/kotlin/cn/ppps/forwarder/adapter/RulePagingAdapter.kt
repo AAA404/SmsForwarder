@@ -52,10 +52,27 @@ class RulePagingAdapter(private val itemClickListener: OnItemClickListener) :
         holder.binding.ivRuleImage.imageTintList =
             ColorStateList.valueOf(ContextCompat.getColor(ctx, iconFgRes))
 
-        // Headline & IF match condition
+        // Headline & IF match condition (hide duplicate IF row when custom title is empty)
+        val customTitle = item.title.trim()
         val autoMatch = item.getName(false).trim()
-        holder.binding.tvRuleTitle.text = item.title.trim().ifEmpty { autoMatch }
-        holder.binding.tvRuleMatch.text = autoMatch
+        val density = ctx.resources.displayMetrics.density
+        val thenParams = holder.binding.llRuleThenRow.layoutParams as? ViewGroup.MarginLayoutParams
+        if (customTitle.isNotEmpty()) {
+            holder.binding.tvRuleTitle.text = customTitle
+            holder.binding.llRuleIfRow.visibility = View.VISIBLE
+            holder.binding.tvRuleMatch.text = autoMatch
+            if (thenParams != null && thenParams.topMargin != (6 * density).toInt()) {
+                thenParams.topMargin = (6 * density).toInt()
+                holder.binding.llRuleThenRow.layoutParams = thenParams
+            }
+        } else {
+            holder.binding.tvRuleTitle.text = autoMatch
+            holder.binding.llRuleIfRow.visibility = View.GONE
+            if (thenParams != null && thenParams.topMargin != 0) {
+                thenParams.topMargin = 0
+                holder.binding.llRuleThenRow.layoutParams = thenParams
+            }
+        }
 
         // Metadata badges
         val simText = if (item.type != "app") {
@@ -96,7 +113,7 @@ class RulePagingAdapter(private val itemClickListener: OnItemClickListener) :
         if (item.senderList.isEmpty()) {
             val emptyTv = TextView(ctx).apply {
                 text = ctx.getString(R.string.ui_rules_then_empty)
-                textSize = 12f
+                textSize = 11.5f
                 setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
             }
             holder.binding.layoutSenders.addView(emptyTv)
@@ -121,15 +138,14 @@ class RulePagingAdapter(private val itemClickListener: OnItemClickListener) :
                     else -> 0
                 }
                 if (logicRes != 0) {
-                    val density = ctx.resources.displayMetrics.density
                     val badge = TextView(ctx).apply {
                         background = ContextCompat.getDrawable(ctx, R.drawable.bg_pill_badge)
                         backgroundTintList = ColorStateList.valueOf(
                             ContextCompat.getColor(ctx, R.color.md_secondary_container)
                         )
                         setTextColor(ContextCompat.getColor(ctx, R.color.md_on_secondary_container))
-                        textSize = 11f
-                        setPadding((8 * density).toInt(), (3 * density).toInt(), (8 * density).toInt(), (3 * density).toInt())
+                        textSize = 10.5f
+                        setPadding((6 * density).toInt(), (2 * density).toInt(), (6 * density).toInt(), (2 * density).toInt())
                         setText(logicRes)
                     }
                     holder.binding.layoutSenders.addView(badge)

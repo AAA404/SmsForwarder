@@ -15,7 +15,7 @@
             android:id="@+id/toolbar"
             style="@style/Widget.SmsF.TopAppBar"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
+            android:layout_height="48dp"
             app:contentInsetStart="@dimen/spacing_screen"
             app:title="@string/menu_senders" />
 
@@ -27,14 +27,14 @@
             android:paddingStart="@dimen/spacing_screen"
             android:paddingTop="2dp"
             android:paddingEnd="@dimen/spacing_screen"
-            android:paddingBottom="8dp"
+            android:paddingBottom="6dp"
             android:scrollbars="none">
 
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/cg_sender_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                app:chipSpacingHorizontal="8dp"
+                app:chipSpacingHorizontal="6dp"
                 app:selectionRequired="true"
                 app:singleLine="true"
                 app:singleSelection="true">
@@ -87,8 +87,8 @@
                     android:layout_height="match_parent"
                     android:clipToPadding="false"
                     android:overScrollMode="never"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="88dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="66dp"
                     tools:listitem="@layout/adapter_senders_card_view_list_item" />
 
                 <cn.ppps.forwarder.widget.MaterialFooter
@@ -104,18 +104,18 @@
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:padding="32dp"
+                android:padding="28dp"
                 android:visibility="gone">
 
                 <FrameLayout
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="@drawable/bg_pill_badge"
                     android:backgroundTint="@color/md_surface_container_high">
 
                     <ImageView
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_nav_senders"
                         app:tint="@color/md_on_surface_variant"
@@ -126,28 +126,28 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="12dp"
                     android:text="@string/ui_senders_empty_title"
                     android:textColor="@color/md_on_surface"
-                    android:textSize="16sp"
+                    android:textSize="14.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center"
                     android:lineSpacingExtra="2dp"
                     android:text="@string/ui_senders_empty_subtitle"
                     android:textColor="@color/md_on_surface_variant"
-                    android:textSize="13sp" />
+                    android:textSize="12.5sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_empty_add_sender"
                     style="@style/Widget.SmsF.Button.Tonal"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="12dp"
                     android:text="@string/ui_senders_add" />
 
             </LinearLayout>
@@ -162,7 +162,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
+        android:layout_margin="12dp"
         android:text="@string/ui_senders_add"
         app:icon="@drawable/ic_add" />
 

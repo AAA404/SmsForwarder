@@ -5,39 +5,39 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:paddingBottom="12dp">
+    android:paddingBottom="10dp">
 
     <!-- M3 Drag Handle -->
     <View
-        android:layout_width="36dp"
+        android:layout_width="32dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="12dp"
-        android:layout_marginBottom="10dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="8dp"
         android:background="@drawable/bg_sheet_handle" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
         android:text="@string/select_sender_type"
         android:textColor="@color/md_on_surface"
-        android:textSize="17sp"
+        android:textSize="15sp"
         android:textStyle="bold" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="12dp"
+        android:layout_marginTop="3dp"
+        android:layout_marginBottom="10dp"
         android:gravity="center"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
         android:text="@string/ui_senders_sheet_subtitle"
         android:textColor="@color/md_on_surface_variant"
-        android:textSize="12sp" />
+        android:textSize="11.5sp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerView"
@@ -45,9 +45,9 @@
         android:layout_height="wrap_content"
         android:clipToPadding="false"
         android:overScrollMode="never"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="8dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp"
         tools:listitem="@layout/layout_widget_item" />
 
     <View
@@ -60,10 +60,10 @@
         android:id="@+id/bottom_sheet_close_button"
         style="@style/Widget.SmsF.Button.Text"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="40dp"
         android:layout_marginTop="2dp"
         android:text="@string/bottom_sheet_close"
         android:textColor="@color/md_on_surface_variant"
-        android:textSize="14sp" />
+        android:textSize="13sp" />
 
 </LinearLayout>

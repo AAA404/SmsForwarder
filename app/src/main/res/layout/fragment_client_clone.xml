@@ -12,8 +12,8 @@
         android:layout_weight="1"
         android:clipToPadding="false"
         android:overScrollMode="never"
-        android:paddingTop="12dp"
-        android:paddingBottom="24dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="16dp">
 
         <LinearLayout
             android:id="@+id/layout_offline"
@@ -34,44 +34,44 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/ui_clone_title"
                         android:textColor="@color/md_on_surface"
-                        android:textSize="17sp"
+                        android:textSize="15sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="3dp"
                         android:lineSpacingExtra="2dp"
                         android:text="@string/ui_clone_subtitle"
                         android:textColor="@color/md_on_surface_variant"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="10dp"
                         android:text="@string/tips_backup_path"
                         android:textColor="@color/md_primary"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_backup_path"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="4dp"
                         android:background="@drawable/bg_inner_block"
-                        android:padding="12dp"
+                        android:padding="10dp"
                         android:textColor="@color/md_on_surface"
                         android:textIsSelectable="true"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:typeface="monospace"
                         tools:text="/storage/emulated/0/Download/SmsForwarder.json" />
 
@@ -90,7 +90,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <!-- Export Row -->
                     <LinearLayout
@@ -111,7 +111,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/old_mobile_phone"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -120,7 +120,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/ui_clone_export_desc"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
@@ -128,9 +128,9 @@
                             android:id="@+id/btn_export"
                             style="@style/Widget.SmsF.Button.Filled"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:minWidth="88dp"
+                            android:layout_height="38dp"
+                            android:layout_marginStart="10dp"
+                            android:minWidth="76dp"
                             android:text="@string/export" />
 
                     </LinearLayout>
@@ -138,8 +138,8 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="14dp"
-                        android:layout_marginBottom="14dp"
+                        android:layout_marginTop="10dp"
+                        android:layout_marginBottom="10dp"
                         android:background="@color/md_outline_variant" />
 
                     <!-- Import Row -->
@@ -161,7 +161,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/new_mobile_phone"
                                 android:textColor="@color/md_on_surface"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -170,7 +170,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/ui_clone_import_desc"
                                 android:textColor="@color/md_on_surface_variant"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                         </LinearLayout>
 
@@ -178,9 +178,9 @@
                             android:id="@+id/btn_import"
                             style="@style/Widget.SmsF.Button.Tonal"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:minWidth="88dp"
+                            android:layout_height="38dp"
+                            android:layout_marginStart="10dp"
+                            android:minWidth="76dp"
                             android:text="@string/imports" />
 
                     </LinearLayout>
@@ -199,24 +199,24 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/ui_clone_guide_title"
                         android:textColor="@color/md_primary"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:lineSpacingExtra="4dp"
+                        android:layout_marginTop="6dp"
+                        android:lineSpacingExtra="3dp"
                         android:text="@string/operating_instruction_offline"
                         android:textColor="@color/md_on_surface_variant"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
 
                 </LinearLayout>
 

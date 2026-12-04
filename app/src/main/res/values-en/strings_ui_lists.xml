@@ -34,6 +34,8 @@
     <string name="ui_logs_response_empty">No response body</string>
     <string name="ui_logs_action_filter">Filter</string>
     <string name="ui_logs_action_clear">Clear Logs</string>
+    <string name="ui_logs_pick_date">Select Date</string>
+    <string name="ui_logs_pick_time">Select Time</string>
 
     <!-- Rules & RulesEdit -->
     <string name="ui_rules_new">New Rule</string>
@@ -63,6 +65,13 @@
     <string name="ui_rules_template_tags_label">Tap to insert tags</string>
     <string name="ui_rules_no_sender_hint">Select at least one target sender above</string>
     <string name="ui_rules_silent_days_label">Active Days (none = every day)</string>
+    <string name="ui_rules_silent_off">Quiet hours off</string>
+    <string name="ui_rules_pick_sender_title">Select Target Channel</string>
+    <string name="ui_rules_pick_sender_search">Search channel name or type</string>
+    <string name="ui_rules_pick_sender_hint">Tap to select a channel to add</string>
+    <string name="ui_rules_pick_app_title">Select Installed App</string>
+    <string name="ui_rules_pick_app_search">Search app name or package</string>
+    <string name="ui_rules_pick_app_hint">Tap to pick an installed app</string>
 
     <!-- Senders -->
     <string name="ui_senders_all">All</string>

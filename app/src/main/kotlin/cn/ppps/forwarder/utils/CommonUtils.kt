@@ -265,6 +265,10 @@ class CommonUtils private constructor() {
             allButtons += COMMON_TAG_MAP
 
             val btnTextColor = ContextCompat.getColor(context, R.color.md_on_primary_container)
+            val density = context.resources.displayMetrics.density
+            val padH = (8 * density).toInt()
+            val padV = (5 * density).toInt()
+            val marginPx = (3 * density).toInt()
 
             // 遍历所有按钮数据，过滤掉需要排除的按钮
             allButtons.forEach { (tag, lable) ->
@@ -278,11 +282,12 @@ class CommonUtils private constructor() {
                         insertOrReplaceText2Cursor(editText, tag)
                     }
 
-                    // 设置紧凑样式
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    // 设置紧凑样式（使用 dp 换算，避免高分屏偏小）
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    includeFontPadding = false
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    setPadding(10, 12, 10, 12)
+                    setPadding(padH, padV, padH, padV)
                     gravity = android.view.Gravity.CENTER
                     background = ContextCompat.getDrawable(context, R.drawable.rounded_button)
                     setTextColor(btnTextColor)
@@ -296,7 +301,7 @@ class CommonUtils private constructor() {
                         } else {
                             width = GridLayout.LayoutParams.WRAP_CONTENT
                         }
-                        setMargins(8, 8, 8, 8)
+                        setMargins(marginPx, marginPx, marginPx, marginPx)
                     }
                 }
 

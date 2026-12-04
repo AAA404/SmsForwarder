@@ -7,27 +7,27 @@
     android:layout_height="wrap_content"
     android:layout_marginStart="@dimen/spacing_screen"
     android:layout_marginEnd="@dimen/spacing_screen"
-    android:layout_marginBottom="10dp">
+    android:layout_marginBottom="@dimen/spacing_card_gap">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="12dp">
+        android:paddingStart="12dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="9dp">
 
         <FrameLayout
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:background="@drawable/bg_inner_block">
 
             <ImageView
                 android:id="@+id/iv_app_icon"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/appicon"
                 android:scaleType="fitCenter" />
@@ -37,7 +37,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -48,7 +48,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/md_on_surface"
-                android:textSize="15sp"
+                android:textSize="13.5sp"
                 android:textStyle="bold"
                 tools:text="微信" />
 
@@ -56,18 +56,18 @@
                 android:id="@+id/tv_pkg_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/md_on_surface_variant"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:typeface="monospace"
                 tools:text="com.tencent.mm" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -77,28 +77,28 @@
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_pill_badge"
                     android:backgroundTint="@color/md_surface_inner_block"
-                    android:paddingStart="8dp"
-                    android:paddingTop="2dp"
-                    android:paddingEnd="8dp"
-                    android:paddingBottom="2dp"
+                    android:paddingStart="7dp"
+                    android:paddingTop="1.5dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="1.5dp"
                     android:textColor="@color/md_on_surface_variant"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     tools:text="VER. 8.0.50" />
 
                 <TextView
                     android:id="@+id/tv_uid"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="5dp"
                     android:background="@drawable/bg_pill_badge"
                     android:backgroundTint="@color/md_surface_inner_block"
                     android:fontFeatureSettings="tnum"
-                    android:paddingStart="8dp"
-                    android:paddingTop="2dp"
-                    android:paddingEnd="8dp"
-                    android:paddingBottom="2dp"
+                    android:paddingStart="7dp"
+                    android:paddingTop="1.5dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="1.5dp"
                     android:textColor="@color/md_on_surface_variant"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     tools:text="UID. 10248" />
 
             </LinearLayout>

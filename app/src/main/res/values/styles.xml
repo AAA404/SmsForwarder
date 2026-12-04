@@ -81,10 +81,20 @@
         <item name="xui_actionbar_color">@color/md_surface</item>
         <item name="xui_actionbar_text_color">@color/md_on_surface</item>
         <item name="xui_actionbar_ic_navigation_back">@drawable/ic_arrow_back</item>
-        <item name="xui_actionbar_height">?actionBarSize</item>
+        <item name="xui_actionbar_height">48dp</item>
+        <item name="xui_actionbar_title_text_size">16sp</item>
+        <item name="xui_actionbar_sub_text_size">11sp</item>
+        <item name="xui_actionbar_action_text_size">13.5sp</item>
+        <item name="xui_config_size_title_text">15sp</item>
+        <item name="xui_config_size_content_text">13.5sp</item>
+        <item name="xui_config_size_explain_text">11.5sp</item>
+        <item name="xui_config_size_spinner_text">13sp</item>
+        <item name="xui_config_size_edittext_input_text">13sp</item>
         <item name="stv_color_common_text">@color/md_on_surface</item>
         <item name="stv_color_shape">@color/md_surface_card</item>
-        <item name="MaterialSpinnerStyle">@style/Material.SpinnerStyle</item>
+
+        <!-- Material 3 AlertDialog Theme Overlay -->
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SmsF.MaterialAlertDialog</item>
 
         <!-- XUI MaterialDialog DayNight Attr Bridge -->
         <item name="md_background_color">@color/md_surface_container_high</item>
@@ -97,6 +107,10 @@
         <item name="md_neutral_color">@color/md_secondary</item>
         <item name="md_item_color">@color/md_on_surface</item>
         <item name="md_divider_color">@color/md_outline_variant</item>
+        <item name="md_title_textsize">15.5sp</item>
+        <item name="md_content_textsize">13sp</item>
+        <item name="md_button_textsize">12.5sp</item>
+        <item name="md_button_height">40dp</item>
     </style>
 
     <!-- DialogTheme -->
@@ -109,6 +123,45 @@
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
         <item name="android:backgroundDimEnabled">true</item>
+    </style>
+
+    <!-- ==================== Material 3 Compact AlertDialog Theme ==================== -->
+
+    <style name="ShapeAppearance.SmsF.Dialog" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/radius_sheet</item>
+    </style>
+
+    <style name="MaterialAlertDialog.SmsF" parent="MaterialAlertDialog.Material3">
+        <item name="shapeAppearance">@style/ShapeAppearance.SmsF.Dialog</item>
+    </style>
+
+    <style name="MaterialAlertDialog.SmsF.Title.Text" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textSize">15.5sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/md_on_surface</item>
+    </style>
+
+    <style name="MaterialAlertDialog.SmsF.Body.Text" parent="MaterialAlertDialog.Material3.Body.Text">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/md_on_surface_variant</item>
+    </style>
+
+    <style name="Widget.SmsF.Button.Dialog" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:textColor">@color/md_primary</item>
+    </style>
+
+    <style name="ThemeOverlay.SmsF.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/md_surface_container_high</item>
+        <item name="alertDialogStyle">@style/MaterialAlertDialog.SmsF</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/MaterialAlertDialog.SmsF.Title.Text</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/MaterialAlertDialog.SmsF.Body.Text</item>
+        <item name="buttonBarButtonStyle">@style/Widget.SmsF.Button.Dialog</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.SmsF.Button.Dialog</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.SmsF.Button.Dialog</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.SmsF.Button.Dialog</item>
     </style>
 
     <!-- ==================== Reusable Material 3 Component Styles ==================== -->
@@ -130,10 +183,24 @@
         <item name="rippleColor">@color/md_ripple</item>
     </style>
 
+    <style name="TextAppearance.SmsF.BottomNav.Active" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.SmsF.BottomNav.Inactive" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">11sp</item>
+    </style>
+
     <style name="Widget.SmsF.BottomNav" parent="Widget.Material3.BottomNavigationView">
         <item name="android:background">@color/md_surface_container</item>
         <item name="itemIconTint">@color/selector_bottom_nav_icon</item>
         <item name="itemTextColor">@color/selector_bottom_nav_text</item>
+        <item name="itemIconSize">20dp</item>
+        <item name="itemPaddingTop">6dp</item>
+        <item name="itemPaddingBottom">6dp</item>
+        <item name="itemTextAppearanceActive">@style/TextAppearance.SmsF.BottomNav.Active</item>
+        <item name="itemTextAppearanceInactive">@style/TextAppearance.SmsF.BottomNav.Inactive</item>
         <item name="itemActiveIndicatorStyle">@style/Widget.SmsF.BottomNav.ActiveIndicator</item>
         <item name="itemRippleColor">@color/md_ripple</item>
         <item name="labelVisibilityMode">labeled</item>
@@ -142,51 +209,107 @@
 
     <style name="Widget.SmsF.BottomNav.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">@color/md_secondary_container</item>
+        <item name="android:width">52dp</item>
+        <item name="android:height">26dp</item>
+    </style>
+
+    <style name="TextAppearance.SmsF.Chip" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">12sp</item>
     </style>
 
     <style name="Widget.SmsF.FilterChip" parent="Widget.Material3.Chip.Filter">
         <item name="chipBackgroundColor">@color/selector_chip_bg</item>
         <item name="android:textColor">@color/selector_chip_text</item>
+        <item name="android:textAppearance">@style/TextAppearance.SmsF.Chip</item>
+        <item name="android:textSize">12sp</item>
         <item name="chipStrokeColor">@color/selector_chip_stroke</item>
         <item name="chipStrokeWidth">1dp</item>
         <item name="chipCornerRadius">@dimen/radius_chip</item>
         <item name="checkedIconVisible">false</item>
-        <item name="chipMinTouchTargetSize">@dimen/touch_target_min</item>
+        <item name="ensureMinTouchTargetSize">false</item>
+        <item name="chipMinHeight">30dp</item>
+        <item name="chipMinTouchTargetSize">32dp</item>
+        <item name="chipStartPadding">6dp</item>
+        <item name="chipEndPadding">6dp</item>
+        <item name="textStartPadding">4dp</item>
+        <item name="textEndPadding">4dp</item>
+        <item name="chipIconSize">16dp</item>
         <item name="rippleColor">@color/md_ripple</item>
     </style>
 
     <style name="Widget.SmsF.AssistChip" parent="Widget.Material3.Chip.Assist">
         <item name="chipBackgroundColor">@color/md_surface_container_low</item>
         <item name="android:textColor">@color/md_on_surface</item>
+        <item name="android:textAppearance">@style/TextAppearance.SmsF.Chip</item>
+        <item name="android:textSize">12sp</item>
         <item name="chipStrokeColor">@color/md_outline_variant</item>
         <item name="chipStrokeWidth">1dp</item>
         <item name="chipCornerRadius">@dimen/radius_chip</item>
+        <item name="ensureMinTouchTargetSize">false</item>
+        <item name="chipMinHeight">30dp</item>
+        <item name="chipMinTouchTargetSize">32dp</item>
+        <item name="chipStartPadding">6dp</item>
+        <item name="chipEndPadding">6dp</item>
+        <item name="textStartPadding">4dp</item>
+        <item name="textEndPadding">4dp</item>
+        <item name="chipIconSize">16dp</item>
         <item name="rippleColor">@color/md_ripple</item>
     </style>
 
-    <style name="TextAppearance.SmsF.TopBarTitle" parent="TextAppearance.Material3.TitleLarge">
-        <item name="android:textSize">22sp</item>
+    <style name="TextAppearance.SmsF.TopBarTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/md_on_surface</item>
+    </style>
+
+    <style name="TextAppearance.SmsF.TopBarSubtitle" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:textColor">@color/md_on_surface_variant</item>
     </style>
 
     <style name="Widget.SmsF.TopAppBar" parent="Widget.Material3.Toolbar">
         <item name="android:background">@color/md_surface</item>
+        <item name="android:minHeight">48dp</item>
         <item name="titleTextColor">@color/md_on_surface</item>
         <item name="subtitleTextColor">@color/md_on_surface_variant</item>
         <item name="navigationIconTint">@color/md_on_surface</item>
         <item name="titleTextAppearance">@style/TextAppearance.SmsF.TopBarTitle</item>
+        <item name="subtitleTextAppearance">@style/TextAppearance.SmsF.TopBarSubtitle</item>
     </style>
 
     <style name="Widget.SmsF.ExtendedFab" parent="Widget.Material3.ExtendedFloatingActionButton.Primary">
         <item name="backgroundTint">@color/md_primary_container</item>
         <item name="android:textColor">@color/md_on_primary_container</item>
         <item name="iconTint">@color/md_on_primary_container</item>
+        <item name="android:minHeight">42dp</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="iconSize">18dp</item>
+        <item name="iconPadding">6dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="cornerRadius">14dp</item>
         <item name="elevation">2dp</item>
     </style>
 
-    <style name="Widget.SmsF.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch" />
+    <style name="Widget.SmsF.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:scaleX">0.82</item>
+        <item name="android:scaleY">0.82</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:minWidth">0dp</item>
+    </style>
 
-    <style name="Widget.SmsF.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+    <style name="Widget.SmsF.TextInputEditText.Dense" parent="Widget.Material3.TextInputEditText.OutlinedBox.Dense">
+        <item name="android:textSize">13sp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SmsF.TextInputEditText.Dense" parent="ThemeOverlay.Material3.TextInputEditText.OutlinedBox.Dense">
+        <item name="editTextStyle">@style/Widget.SmsF.TextInputEditText.Dense</item>
+    </style>
+
+    <style name="Widget.SmsF.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox.Dense">
+        <item name="materialThemeOverlay">@style/ThemeOverlay.SmsF.TextInputEditText.Dense</item>
         <item name="boxCornerRadiusTopStart">@dimen/radius_inner</item>
         <item name="boxCornerRadiusTopEnd">@dimen/radius_inner</item>
         <item name="boxCornerRadiusBottomStart">@dimen/radius_inner</item>
@@ -199,44 +322,81 @@
         <item name="backgroundTint">@color/md_primary</item>
         <item name="android:textColor">@color/md_on_primary</item>
         <item name="cornerRadius">@dimen/radius_inner</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="iconSize">16dp</item>
+        <item name="iconPadding">6dp</item>
     </style>
 
     <style name="Widget.SmsF.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
         <item name="backgroundTint">@color/md_primary_container</item>
         <item name="android:textColor">@color/md_on_primary_container</item>
         <item name="cornerRadius">@dimen/radius_inner</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="iconSize">16dp</item>
+        <item name="iconPadding">6dp</item>
     </style>
 
     <style name="Widget.SmsF.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:textColor">@color/md_primary</item>
         <item name="strokeColor">@color/md_outline_variant</item>
         <item name="cornerRadius">@dimen/radius_inner</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="iconSize">16dp</item>
+        <item name="iconPadding">6dp</item>
     </style>
 
     <style name="Widget.SmsF.Button.Text" parent="Widget.Material3.Button.TextButton">
         <item name="android:textColor">@color/md_primary</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="iconSize">16dp</item>
+        <item name="iconPadding">6dp</item>
     </style>
 
-    <!-- ==================== Legacy Sender SuperButton Spacing ==================== -->
-    <style name="SuperButton.Gray.Icon.Spacing">
-        <item name="android:layout_marginStart">10dp</item>
+    <style name="Widget.SmsF.PickerTrigger" parent="">
+        <item name="android:minHeight">40dp</item>
         <item name="android:paddingStart">12dp</item>
-        <item name="android:textColor">@color/white</item>
-        <item name="android:textSize">@dimen/text_size_medium</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:background">@drawable/bg_m3_picker_trigger</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
     </style>
 
-    <style name="SuperButton.Blue.Icon.Spacing">
-        <item name="android:layout_marginStart">10dp</item>
+    <style name="Widget.SmsF.SenderActionBar" parent="">
+        <item name="android:background">@color/md_surface_container_low</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
         <item name="android:paddingStart">12dp</item>
-        <item name="android:textColor">@color/white</item>
-        <item name="android:textSize">@dimen/text_size_medium</item>
-    </style>
-
-    <style name="SuperButton.Green.Icon.Spacing">
-        <item name="android:layout_marginStart">10dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:textColor">@color/white</item>
-        <item name="android:textSize">@dimen/text_size_medium</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
     </style>
 
 </resources>

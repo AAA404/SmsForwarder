@@ -91,15 +91,22 @@ abstract class BaseFragment<Binding : ViewBinding?> : XPageFragment() {
     protected fun applyDayNightTitleBarStyle(titleBar: TitleBar?) {
         val ctx = getActivity() ?: context ?: return
         titleBar ?: return
+        val density = ctx.resources.displayMetrics.density
         val surfaceColor = ContextCompat.getColor(ctx, R.color.md_surface)
         val onSurfaceColor = ContextCompat.getColor(ctx, R.color.md_on_surface)
+        val onSurfaceVariantColor = ContextCompat.getColor(ctx, R.color.md_on_surface_variant)
         val primaryColor = ContextCompat.getColor(ctx, R.color.md_primary)
         val dividerColor = ContextCompat.getColor(ctx, R.color.md_outline_variant)
+        titleBar.setHeight((48 * density).toInt())
         titleBar.setBackgroundColor(surfaceColor)
         titleBar.setTitleColor(onSurfaceColor)
+        titleBar.setTitleSize(16f)
+        titleBar.setSubTitleColor(onSurfaceVariantColor)
+        titleBar.setSubTitleSize(11f)
         titleBar.setLeftTextColor(onSurfaceColor)
         titleBar.setActionTextColor(primaryColor)
         titleBar.setDividerColor(dividerColor)
+        titleBar.setDividerHeight((0.5f * density).toInt().coerceAtLeast(1))
         titleBar.setLeftImageResource(R.drawable.ic_arrow_back)
     }
 

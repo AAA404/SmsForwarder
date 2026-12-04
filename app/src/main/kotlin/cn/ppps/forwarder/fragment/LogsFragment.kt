@@ -45,13 +45,13 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.timepicker.MaterialTimePicker
+import com.google.android.material.timepicker.TimeFormat
 import com.scwang.smartrefresh.layout.api.RefreshLayout
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.picker.widget.TimePickerView
-import com.xuexiang.xui.widget.picker.widget.builder.TimePickerBuilder
-import com.xuexiang.xui.widget.picker.widget.configure.TimePickerType
 import com.xuexiang.xutil.data.DateUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -61,6 +61,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 @Suppress("PrivatePropertyName")
 @Page(name = "转发日志")
@@ -73,7 +74,6 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
 
     // 日志筛选状态
     private var currentFilter: MutableMap<String, Any> = mutableMapOf()
-    private var timePicker: TimePickerView? = null
     private var keepAliveStatusJob: Job? = null
     private var detailSheet: BottomSheetDialog? = null
     private var activeDialog: AlertDialog? = null
@@ -180,8 +180,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         activeDialog = null
         detailSheet?.dismiss()
         detailSheet = null
-        timePicker?.dismiss()
-        timePicker = null
+        dismissActiveDateTimePickers()
         super.onDestroyView()
     }
 
@@ -417,18 +416,18 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = dp(8)
+                bottomMargin = dp(6)
             }
             setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.md_surface_card))
             cardElevation = 0f
-            radius = dp(12).toFloat()
+            radius = dp(10).toFloat()
             strokeWidth = dp(1)
             strokeColor = ContextCompat.getColor(ctx, R.color.md_outline_variant)
         }
 
         val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
 
         // Top row: icon + sender name + status pill + Resend button
@@ -438,17 +437,17 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         }
 
         val ivIcon = ImageView(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
             setImageResource(logs.senderImageId)
         }
         topRow.addView(ivIcon)
 
         val tvSender = TextView(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(8)
+                marginStart = dp(6)
             }
             text = logs.senderName.ifBlank { "-" }
-            textSize = 14f
+            textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
         }
@@ -463,9 +462,9 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
             background = ContextCompat.getDrawable(ctx, R.drawable.bg_pill_badge)
             backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, bgColorRes))
             setTextColor(ContextCompat.getColor(ctx, textColorRes))
-            setPadding(dp(8), dp(2), dp(8), dp(2))
+            setPadding(dp(7), dp(2), dp(7), dp(2))
             text = FORWARD_STATUS_MAP[logs.forwardStatus] ?: ""
-            textSize = 11f
+            textSize = 10.5f
             setTypeface(typeface, Typeface.BOLD)
         }
         topRow.addView(tvStatus)
@@ -475,20 +474,20 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginStart = dp(8)
+                marginStart = dp(6)
             }
             minWidth = 0
             minimumWidth = 0
-            minHeight = dp(32)
-            minimumHeight = dp(32)
+            minHeight = dp(28)
+            minimumHeight = dp(28)
             insetTop = 0
             insetBottom = 0
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setPadding(dp(8), dp(2), dp(8), dp(2))
             text = getString(R.string.ui_logs_resend)
-            textSize = 12f
+            textSize = 11.5f
             setTextColor(ContextCompat.getColor(ctx, R.color.md_primary))
             strokeColor = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.md_outline_variant))
-            cornerRadius = dp(8)
+            cornerRadius = dp(7)
             setOnClickListener {
                 XToastUtils.toast(R.string.resend_toast)
                 SendUtils.retrySendMsg(logs.id)
@@ -511,10 +510,10 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(6)
+                topMargin = dp(4)
             }
             text = "${ruleSummary}${logs.senderName} · ${DateUtils.date2String(logs.time, formatter)}"
-            textSize = 12f
+            textSize = 11.5f
             setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
         }
         container.addView(tvMeta)
@@ -526,10 +525,10 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(6)
+                topMargin = dp(5)
             }
             background = ContextCompat.getDrawable(ctx, R.drawable.bg_inner_block)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             text = responseText
             textSize = 11f
             typeface = Typeface.MONOSPACE
@@ -702,8 +701,9 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         }
 
         val scrollWrapper = androidx.core.widget.NestedScrollView(ctx).apply {
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, (8 * resources.displayMetrics.density).toInt(), pad, 0)
+            val padH = (14 * resources.displayMetrics.density).toInt()
+            val padTop = (6 * resources.displayMetrics.density).toInt()
+            setPadding(padH, padTop, padH, 0)
             addView(filterView)
         }
 
@@ -757,43 +757,78 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
             .show()
     }
 
+    private fun dismissActiveDateTimePickers() {
+        if (!isAdded) return
+        (childFragmentManager.findFragmentByTag(TAG_DATE_PICKER) as? MaterialDatePicker<*>)?.dismissAllowingStateLoss()
+        (childFragmentManager.findFragmentByTag(TAG_TIME_PICKER) as? MaterialTimePicker)?.dismissAllowingStateLoss()
+    }
+
     private fun showTimePicker(time: String, title: String, et: EditText) {
-        val ctx = context ?: return
+        if (!isAdded) return
         et.inputType = InputType.TYPE_NULL
-        val calendar: Calendar = Calendar.getInstance()
-        calendar.time = try {
+        val localCal = Calendar.getInstance()
+        localCal.time = try {
             if (time.isEmpty()) Date() else DateUtils.string2Date(time, DateUtils.yyyyMMddHHmmss.get())
         } catch (_: Exception) {
             Date()
         }
-        val bgColor = ContextCompat.getColor(ctx, R.color.md_surface_container_high)
-        val titleBgColor = ContextCompat.getColor(ctx, R.color.md_surface_container)
-        val onSurface = ContextCompat.getColor(ctx, R.color.md_on_surface)
-        val onSurfaceVariant = ContextCompat.getColor(ctx, R.color.md_on_surface_variant)
-        val primary = ContextCompat.getColor(ctx, R.color.md_primary)
-        val divider = ContextCompat.getColor(ctx, R.color.md_outline_variant)
 
-        timePicker?.dismiss()
-        timePicker = TimePickerBuilder(ctx) { date, _ ->
-            et.setText(DateUtils.date2String(date, DateUtils.yyyyMMddHHmmss.get()))
+        val utcInitial = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(
+                localCal.get(Calendar.YEAR),
+                localCal.get(Calendar.MONTH),
+                localCal.get(Calendar.DAY_OF_MONTH)
+            )
         }
-            .setTimeSelectChangeListener { date ->
-                et.setText(DateUtils.date2String(date, DateUtils.yyyyMMddHHmmss.get()))
-            }
-            .setType(TimePickerType.ALL)
-            .setTitleText(title)
-            .setBgColor(bgColor)
-            .setTitleBgColor(titleBgColor)
-            .setTitleColor(onSurface)
-            .setCancelColor(onSurfaceVariant)
-            .setSubmitColor(primary)
-            .setTextColorCenter(onSurface)
-            .setTextColorOut(onSurfaceVariant)
-            .setDividerColor(divider)
-            .isDialog(true)
-            .setOutSideCancelable(true)
-            .setDate(calendar)
+        val initialHour = localCal.get(Calendar.HOUR_OF_DAY)
+        val initialMinute = localCal.get(Calendar.MINUTE)
+
+        dismissActiveDateTimePickers()
+        val datePicker = MaterialDatePicker.Builder.datePicker()
+            .setTitleText("$title · ${getString(R.string.ui_logs_pick_date)}")
+            .setSelection(utcInitial.timeInMillis)
             .build()
-        timePicker?.show(false)
+
+        datePicker.addOnPositiveButtonClickListener { utcMillis ->
+            if (!isAdded || view == null) return@addOnPositiveButtonClickListener
+            val pickedDateUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                timeInMillis = utcMillis
+            }
+            val year = pickedDateUtc.get(Calendar.YEAR)
+            val month = pickedDateUtc.get(Calendar.MONTH)
+            val day = pickedDateUtc.get(Calendar.DAY_OF_MONTH)
+
+            val m3TimePicker = MaterialTimePicker.Builder()
+                .setTimeFormat(TimeFormat.CLOCK_24H)
+                .setHour(initialHour)
+                .setMinute(initialMinute)
+                .setTitleText("$title · ${getString(R.string.ui_logs_pick_time)}")
+                .build()
+
+            m3TimePicker.addOnPositiveButtonClickListener {
+                if (isAdded && view != null) {
+                    val resultCal = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, year)
+                        set(Calendar.MONTH, month)
+                        set(Calendar.DAY_OF_MONTH, day)
+                        set(Calendar.HOUR_OF_DAY, m3TimePicker.hour)
+                        set(Calendar.MINUTE, m3TimePicker.minute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    et.setText(DateUtils.date2String(resultCal.time, DateUtils.yyyyMMddHHmmss.get()))
+                }
+            }
+
+            m3TimePicker.show(childFragmentManager, TAG_TIME_PICKER)
+        }
+
+        datePicker.show(childFragmentManager, TAG_DATE_PICKER)
+    }
+
+    companion object {
+        private const val TAG_DATE_PICKER = "logs_filter_date_picker"
+        private const val TAG_TIME_PICKER = "logs_filter_time_picker"
     }
 }

@@ -9,18 +9,18 @@
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackgroundBorderless"
-    tools:targetApi="m"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingTop="4dp"
-    android:paddingEnd="10dp"
-    android:paddingBottom="4dp">
+    android:paddingStart="7dp"
+    android:paddingTop="3dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="3dp"
+    tools:targetApi="m">
 
     <ImageView
         android:id="@+id/iv_sender_image"
-        android:layout_width="16dp"
-        android:layout_height="16dp"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
         android:scaleType="fitCenter"
         tools:ignore="ContentDescription"
         tools:src="@drawable/icon_bark" />
@@ -29,12 +29,12 @@
         android:id="@+id/tv_sender_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="5dp"
         android:ellipsize="end"
-        android:maxWidth="120dp"
+        android:maxWidth="116dp"
         android:maxLines="1"
         android:textColor="@color/status_success_on"
-        android:textSize="12sp"
+        android:textSize="11sp"
         android:textStyle="bold"
         tools:text="我的 iPhone" />
 
@@ -42,10 +42,10 @@
         android:id="@+id/tv_sender_status"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
+        android:layout_marginStart="3dp"
         android:maxLines="1"
         android:textColor="@color/status_success_on"
-        android:textSize="11sp"
+        android:textSize="10.5sp"
         tools:text="· 成功" />
 
 </LinearLayout>

@@ -3,16 +3,15 @@ package cn.ppps.forwarder.fragment
 import android.annotation.SuppressLint
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
 import android.widget.CompoundButton
 import android.widget.EditText
-import android.widget.RadioGroup
-import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Observer
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -23,12 +22,9 @@ import androidx.work.WorkManager
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.App.Companion.CALL_TYPE_MAP
 import cn.ppps.forwarder.R
+import cn.ppps.forwarder.adapter.SenderPagingAdapter
 import cn.ppps.forwarder.adapter.SenderRecyclerAdapter
 import cn.ppps.forwarder.adapter.base.ItemMoveCallback
-import cn.ppps.forwarder.adapter.spinner.AppListAdapterItem
-import cn.ppps.forwarder.adapter.spinner.AppListSpinnerAdapter
-import cn.ppps.forwarder.adapter.spinner.SenderSpinnerAdapter
-import cn.ppps.forwarder.adapter.spinner.SenderSpinnerItem
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.database.entity.Rule
@@ -37,6 +33,7 @@ import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
 import cn.ppps.forwarder.database.viewmodel.RuleViewModel
 import cn.ppps.forwarder.databinding.FragmentRulesEditBinding
 import cn.ppps.forwarder.entity.MsgInfo
+import cn.ppps.forwarder.utils.AppInfo
 import cn.ppps.forwarder.utils.CHECK_CONTAIN
 import cn.ppps.forwarder.utils.CHECK_END_WITH
 import cn.ppps.forwarder.utils.CHECK_IS
@@ -79,9 +76,16 @@ import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.SharedPreference
 import cn.ppps.forwarder.utils.TemplatePresets
 import cn.ppps.forwarder.utils.XToastUtils
+import cn.ppps.forwarder.widget.PickerBottomSheet
+import cn.ppps.forwarder.widget.PickerOption
+import cn.ppps.forwarder.widget.QuietHoursBottomSheet
 import cn.ppps.forwarder.workers.LoadAppListWorker
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipDrawable
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputLayout
 import com.hjq.language.MultiLanguages
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xaop.annotation.SingleClick
@@ -90,14 +94,7 @@ import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
 import com.xuexiang.xrouter.utils.TextUtils
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import com.xuexiang.xui.widget.picker.widget.OptionsPickerView
-import com.xuexiang.xui.widget.picker.widget.builder.OptionsPickerBuilder
-import com.xuexiang.xui.widget.picker.widget.listener.OnOptionsSelectListener
-import com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
 import com.xuexiang.xutil.XUtil
-import com.xuexiang.xutil.resource.ResUtils.getDrawable
 import io.reactivex.SingleObserver
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.CompositeDisposable
@@ -116,17 +113,14 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
     private val viewModel by viewModels<RuleViewModel> { BaseViewModelFactory(context) }
 
     private var callType = 1
-    private var callTypeIndex = 0
 
     // 免打扰(禁用转发)时间段
     private val mTimeOption = DataProvider.timePeriodOption
     private var silentPeriodStart = 0
     private var silentPeriodEnd = 0
 
-    // 所有发送通道下拉框
+    // 所有发送通道列表
     private var senderListAll = mutableListOf<Sender>()
-    private val senderSpinnerList = mutableListOf<SenderSpinnerItem>()
-    private lateinit var senderSpinnerAdapter: SenderSpinnerAdapter<*>
 
     // 已选发送通道列表
     private var senderId = 0L
@@ -140,8 +134,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
     private val presetChipMap = mutableMapOf<Int, String>()
 
     // 已安装App信息列表
-    private val appListSpinnerList = ArrayList<AppListAdapterItem>()
-    private lateinit var appListSpinnerAdapter: AppListSpinnerAdapter<*>
+    private val installedApps = ArrayList<AppInfo>()
     private var hasEnqueuedAppListLoad = false
     private val appListObserver = Observer { it: String ->
         Log.d(TAG, "EVENT_LOAD_APP_LIST: $it")
@@ -150,9 +143,10 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
     // 生命周期清理引用
     private val disposables = CompositeDisposable()
-    private var silentPeriodPicker: OptionsPickerView<Any>? = null
+    private var activePickerSheet: BottomSheetDialog? = null
+    private var silentPeriodSheet: BottomSheetDialog? = null
     private var deleteDialog: AlertDialog? = null
-    private var testDialog: MaterialDialog? = null
+    private var testDialog: AlertDialog? = null
 
     @JvmField
     @AutoWired(name = KEY_RULE_ID)
@@ -204,18 +198,11 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 b.rbInformContent.visibility = View.GONE
                 b.tvMuRuleTips.setText(R.string.mu_rule_call_tips)
 
-                b.spCallType.setItems(CALL_TYPE_MAP.values.toList())
-                b.spCallType.setOnItemSelectedListener { _: MaterialSpinner?, _: Int, _: Long, item: Any ->
-                    CALL_TYPE_MAP.forEach {
-                        if (it.value == item) callType = it.key.toInt()
-                    }
+                b.cgCallType.check(callTypeToChipId(callType))
+                b.cgCallType.setOnCheckedStateChangeListener { _, checkedIds ->
+                    val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+                    callType = chipIdToCallType(checkedId)
                 }
-                b.spCallType.setOnNothingSelectedListener {
-                    callType = 1
-                    callTypeIndex = 0
-                    b.spCallType.selectedIndex = callTypeIndex
-                }
-                b.spCallType.selectedIndex = callTypeIndex
             }
 
             else -> {
@@ -241,6 +228,8 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
     override fun initListeners() {
         val b = binding ?: return
+        b.btnPickSender.setOnClickListener(this)
+        b.btnPickApp.setOnClickListener(this)
         b.btnSilentPeriod.setOnClickListener(this)
         b.btnTest.setOnClickListener(this)
         b.btnDel.setOnClickListener(this)
@@ -287,8 +276,10 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
     override fun onDestroyView() {
         disposables.clear()
-        silentPeriodPicker?.dismiss()
-        silentPeriodPicker = null
+        activePickerSheet?.dismiss()
+        activePickerSheet = null
+        silentPeriodSheet?.dismiss()
+        silentPeriodSheet = null
         deleteDialog?.dismiss()
         deleteDialog = null
         testDialog?.dismiss()
@@ -298,13 +289,13 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
     private fun updateFieldVisibility(checkedId: Int) {
         val b = binding ?: return
-        if (ruleType == "app" && appListSpinnerList.isNotEmpty()) {
+        if (ruleType == "app" && installedApps.isNotEmpty()) {
             b.layoutAppList.visibility = if (checkedId == R.id.rb_inform_content) View.GONE else View.VISIBLE
         }
         when (checkedId) {
             R.id.rb_transpond_all -> {
                 b.cgCheck.check(R.id.rb_is)
-                b.spCallType.visibility = View.GONE
+                b.cgCallType.visibility = View.GONE
                 b.tvMuRuleTips.visibility = View.GONE
                 b.layoutMatchType.visibility = View.GONE
                 b.layoutMatchValue.visibility = View.GONE
@@ -312,7 +303,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
             R.id.rb_multi_match -> {
                 b.cgCheck.check(R.id.rb_is)
-                b.spCallType.visibility = View.GONE
+                b.cgCallType.visibility = View.GONE
                 b.tvMuRuleTips.visibility = View.VISIBLE
                 b.layoutMatchType.visibility = View.GONE
                 b.layoutMatchValue.visibility = View.VISIBLE
@@ -325,11 +316,11 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 b.layoutMatchType.visibility = View.GONE
                 b.layoutMatchValue.visibility = View.VISIBLE
                 b.tilValue.visibility = View.GONE
-                b.spCallType.visibility = View.VISIBLE
+                b.cgCallType.visibility = View.VISIBLE
             }
 
             else -> {
-                b.spCallType.visibility = View.GONE
+                b.cgCallType.visibility = View.GONE
                 b.tvMuRuleTips.visibility = View.GONE
                 b.layoutMatchType.visibility = View.VISIBLE
                 b.layoutMatchValue.visibility = View.VISIBLE
@@ -341,9 +332,37 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
     private fun getCurrentAppLocale(): Locale =
         MultiLanguages.getAppLanguage(App.context) ?: Locale.getDefault()
 
+    private fun createCompactFilterChip(label: String): Chip {
+        val ctx = requireContext()
+        val drawable = ChipDrawable.createFromAttributes(ctx, null, 0, R.style.Widget_SmsF_FilterChip)
+        return Chip(ctx).apply {
+            id = View.generateViewId()
+            setChipDrawable(drawable)
+            setEnsureMinTouchTargetSize(false)
+            text = label
+            isCheckable = true
+            isClickable = true
+            setTextColor(ContextCompat.getColorStateList(ctx, R.color.selector_chip_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        }
+    }
+
+    private fun createCompactAssistChip(label: String): Chip {
+        val ctx = requireContext()
+        val drawable = ChipDrawable.createFromAttributes(ctx, null, 0, R.style.Widget_SmsF_AssistChip)
+        return Chip(ctx).apply {
+            setChipDrawable(drawable)
+            setEnsureMinTouchTargetSize(false)
+            text = label
+            isCheckable = false
+            isClickable = true
+            setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        }
+    }
+
     private fun setupTemplateSection() {
         val b = binding ?: return
-        val ctx = requireContext()
         val appLocale = getCurrentAppLocale()
 
         // Global template hint when rule override is OFF
@@ -356,22 +375,12 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             ?: TemplatePresets.defaultPreset().displayName(appLocale)
         b.tvGlobalTemplateHint.text = getString(R.string.ui_rules_template_follow_global, globalPresetName)
 
-        // Populate quick preset chips
+        // Populate quick preset chips (compact 30dp height, no 48dp touch-target inflation)
         b.cgRulePresets.removeAllViews()
         presetChipMap.clear()
         val builtInPresets = TemplatePresets.PRESETS.filter { it.id != TemplatePresets.PRESET_CUSTOM }
         for (preset in builtInPresets) {
-            val chip = Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
-                id = View.generateViewId()
-                isCheckable = true
-                text = preset.displayName(appLocale)
-                setChipBackgroundColorResource(R.color.selector_chip_bg)
-                setTextColor(androidx.core.content.ContextCompat.getColorStateList(ctx, R.color.selector_chip_text))
-                setChipStrokeColorResource(R.color.selector_chip_stroke)
-                chipStrokeWidth = resources.displayMetrics.density
-                chipCornerRadius = resources.getDimension(R.dimen.radius_chip)
-                isCheckedIconVisible = false
-            }
+            val chip = createCompactFilterChip(preset.displayName(appLocale))
             presetChipMap[chip.id] = preset.id
             b.cgRulePresets.addView(chip)
         }
@@ -398,14 +407,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             else -> "sms"
         }
         for (tagItem in TemplatePresets.getTagsForScene(scene)) {
-            val chip = Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
-                isCheckable = false
-                text = tagItem.displayLabel(appLocale)
-                setChipBackgroundColorResource(R.color.md_surface_container_low)
-                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.md_on_surface))
-                setChipStrokeColorResource(R.color.md_outline_variant)
-                chipStrokeWidth = resources.displayMetrics.density
-                chipCornerRadius = resources.getDimension(R.dimen.radius_chip)
+            val chip = createCompactAssistChip(tagItem.displayLabel(appLocale)).apply {
                 setOnClickListener {
                     CommonUtils.insertOrReplaceText2Cursor(b.etSmsTemplate, tagItem.tag)
                 }
@@ -480,6 +482,16 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         }
     }
 
+    private fun formatSilentPeriodLabel(start: Int, end: Int): String {
+        val safeStart = start.coerceIn(0, mTimeOption.lastIndex)
+        val safeEnd = end.coerceIn(0, mTimeOption.lastIndex)
+        return if (safeStart == safeEnd) {
+            getString(R.string.ui_rules_silent_off)
+        } else {
+            "${mTimeOption[safeStart]} ~ ${mTimeOption[safeEnd]}"
+        }
+    }
+
     override fun onCheckedChanged(buttonView: CompoundButton?, isChecked: Boolean) {
         val b = binding ?: return
         when (buttonView?.id) {
@@ -516,37 +528,29 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
     override fun onClick(v: View) {
         try {
             when (v.id) {
+                R.id.btn_pick_sender -> {
+                    showSenderPickerSheet()
+                }
+
+                R.id.btn_pick_app -> {
+                    showAppPickerSheet()
+                }
+
                 R.id.btn_silent_period -> {
                     val ctx = context ?: return
-                    val bgColor = ContextCompat.getColor(ctx, R.color.md_surface_container_high)
-                    val titleBgColor = ContextCompat.getColor(ctx, R.color.md_surface_container)
-                    val onSurface = ContextCompat.getColor(ctx, R.color.md_on_surface)
-                    val onSurfaceVariant = ContextCompat.getColor(ctx, R.color.md_on_surface_variant)
-                    val primary = ContextCompat.getColor(ctx, R.color.md_primary)
-                    val divider = ContextCompat.getColor(ctx, R.color.md_outline_variant)
-
-                    silentPeriodPicker?.dismiss()
-                    silentPeriodPicker = OptionsPickerBuilder(ctx, OnOptionsSelectListener { _: View?, options1: Int, options2: Int, _: Int ->
-                        silentPeriodStart = options1
-                        silentPeriodEnd = options2
-                        val txt = mTimeOption[options1] + " ~ " + mTimeOption[options2]
-                        binding?.tvSilentPeriod?.text = txt
-                        XToastUtils.toast(txt)
-                        return@OnOptionsSelectListener false
-                    }).setTitleText(getString(R.string.select_time_period))
-                        .setBgColor(bgColor)
-                        .setTitleBgColor(titleBgColor)
-                        .setTitleColor(onSurface)
-                        .setCancelColor(onSurfaceVariant)
-                        .setSubmitColor(primary)
-                        .setTextColorCenter(onSurface)
-                        .setTextColorOut(onSurfaceVariant)
-                        .setDividerColor(divider)
-                        .setSelectOptions(silentPeriodStart, silentPeriodEnd)
-                        .build<Any>().also {
-                            it.setNPicker(mTimeOption, mTimeOption)
-                            it.show()
-                        }
+                    silentPeriodSheet?.dismiss()
+                    silentPeriodSheet = QuietHoursBottomSheet.show(
+                        context = ctx,
+                        startIndex = silentPeriodStart,
+                        endIndex = silentPeriodEnd,
+                        timeOptions = mTimeOption
+                    ) { start, end ->
+                        silentPeriodStart = start
+                        silentPeriodEnd = end
+                        val label = formatSilentPeriodLabel(start, end)
+                        binding?.tvSilentPeriod?.text = label
+                        XToastUtils.toast(label)
+                    }
                 }
 
                 R.id.btn_test -> {
@@ -592,50 +596,96 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         }
     }
 
+    @SuppressLint("NotifyDataSetChanged")
+    private fun showSenderPickerSheet() {
+        val ctx = context ?: return
+        if (senderListAll.isEmpty()) {
+            XToastUtils.error(R.string.add_sender_first)
+            return
+        }
+        val selectedIds = senderListSelected.map { it.id }.toSet()
+        val options = senderListAll.map { sender ->
+            val isDisabled = sender.status == STATUS_OFF
+            PickerOption(
+                id = sender.id.toString(),
+                title = sender.name,
+                subtitle = getString(SenderPagingAdapter.resolveTypeLabelRes(sender.type)),
+                iconRes = sender.imageId,
+                badgeText = getString(if (isDisabled) R.string.ui_senders_disabled else R.string.ui_senders_enabled),
+                badgeDisabled = isDisabled,
+                selected = sender.id in selectedIds
+            )
+        }
+
+        activePickerSheet?.dismiss()
+        activePickerSheet = PickerBottomSheet.show(
+            context = ctx,
+            title = getString(R.string.ui_rules_pick_sender_title),
+            options = options,
+            searchHint = getString(R.string.ui_rules_pick_sender_search),
+            showSearch = senderListAll.size > 4
+        ) { picked ->
+            val pickedId = picked.id.toLongOrNull() ?: return@show
+            val matched = senderListAll.firstOrNull { it.id == pickedId } ?: return@show
+            if (senderListSelected.any { it.id == pickedId }) {
+                XToastUtils.warning(getString(R.string.sender_contains_tips))
+                return@show
+            }
+            senderId = pickedId
+            senderListSelected.add(matched)
+            checkSenderLogicShow()
+            senderRecyclerAdapter.notifyDataSetChanged()
+            if (STATUS_OFF == matched.status) {
+                XToastUtils.warning(getString(R.string.sender_disabled_tips))
+            }
+        }
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun showAppPickerSheet() {
+        val ctx = context ?: return
+        val b = binding ?: return
+        if (installedApps.isEmpty()) {
+            XToastUtils.info(getString(R.string.loading_app_list))
+            return
+        }
+        val currentValue = b.etValue.text?.toString().orEmpty()
+        val options = installedApps.map { appInfo ->
+            PickerOption(
+                id = appInfo.packageName,
+                title = appInfo.name,
+                subtitle = appInfo.packageName,
+                iconDrawable = appInfo.icon,
+                selected = currentValue.contains(appInfo.packageName)
+            )
+        }
+
+        activePickerSheet?.dismiss()
+        activePickerSheet = PickerBottomSheet.show(
+            context = ctx,
+            title = getString(R.string.ui_rules_pick_app_title),
+            options = options,
+            searchHint = getString(R.string.ui_rules_pick_app_search),
+            showSearch = true
+        ) { picked ->
+            val curBinding = binding ?: return@show
+            CommonUtils.insertOrReplaceText2Cursor(curBinding.etValue, picked.id)
+            curBinding.tvPickApp.text = "${picked.title} (${picked.id})"
+            curBinding.tvPickApp.setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
+        }
+    }
+
     @SuppressLint("SetTextI18n", "NotifyDataSetChanged")
     private fun initSenderSpinner() {
         val b = binding ?: return
-        b.tvSilentPeriod.text = mTimeOption[silentPeriodStart] + " ~ " + mTimeOption[silentPeriodEnd]
-
-        b.spSender.setOnItemClickListener { _: AdapterView<*>, _: View, position: Int, _: Long ->
-            try {
-                val item = senderSpinnerAdapter.getItemSource(position) as SenderSpinnerItem
-                senderId = item.id!!
-                if (senderId > 0L) {
-                    senderListSelected.forEach {
-                        if (senderId == it.id) {
-                            XToastUtils.warning(getString(R.string.sender_contains_tips))
-                            return@setOnItemClickListener
-                        }
-                    }
-                    senderListAll.forEach {
-                        if (senderId == it.id) {
-                            senderListSelected.add(it)
-                        }
-                    }
-
-                    checkSenderLogicShow()
-                    senderRecyclerAdapter.notifyDataSetChanged()
-
-                    if (STATUS_OFF == item.status) {
-                        XToastUtils.warning(getString(R.string.sender_disabled_tips))
-                    }
-                }
-            } catch (e: Exception) {
-                XToastUtils.error(e.message.toString())
-            }
-        }
+        b.tvSilentPeriod.text = formatSilentPeriodLabel(silentPeriodStart, silentPeriodEnd)
 
         senderRecyclerView = b.recyclerSenders
         senderRecyclerAdapter = SenderRecyclerAdapter(senderListSelected, { position ->
             senderListSelected.removeAt(position)
             senderRecyclerAdapter.notifyItemRemoved(position)
             senderRecyclerAdapter.notifyItemRangeChanged(position, senderListSelected.size)
-            if (senderListSelected.isNotEmpty()) {
-                senderId = senderListSelected[0].id
-            } else {
-                senderId = 0L
-            }
+            senderId = senderListSelected.firstOrNull()?.id ?: 0L
             checkSenderLogicShow()
         })
         senderRecyclerView.apply {
@@ -677,24 +727,13 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
                 @SuppressLint("NotifyDataSetChanged")
                 override fun onSuccess(senderList: List<Sender>) {
-                    val b = binding ?: return
+                    if (binding == null) return
                     if (senderList.isEmpty()) {
                         XToastUtils.error(R.string.add_sender_first)
                         return
                     }
 
-                    senderSpinnerList.clear()
                     senderListAll = senderList.toMutableList()
-                    for (sender in senderList) {
-                        val name = if (sender.name.length > 20) sender.name.substring(0, 19) else sender.name
-                        senderSpinnerList.add(SenderSpinnerItem(name, getDrawable(sender.imageId), sender.id, sender.status))
-                    }
-                    senderSpinnerAdapter = SenderSpinnerAdapter(senderSpinnerList)
-                        .setIsFilterKey(true)
-                        .setFilterColor("#1A56DB")
-                        .setBackgroundSelector(R.drawable.selector_custom_spinner_bg)
-                    b.spSender.setAdapter(senderSpinnerAdapter)
-
                     senderListSelected.forEach { selected ->
                         senderListAll.forEach { sender ->
                             if (selected.id == sender.id) {
@@ -724,35 +763,22 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             return
         }
 
-        appListSpinnerList.clear()
+        installedApps.clear()
         if (SettingUtils.enableLoadUserAppList) {
             for (appInfo in App.UserAppList) {
                 if (TextUtils.isEmpty(appInfo.packageName)) continue
-                appListSpinnerList.add(AppListAdapterItem(appInfo.name, appInfo.icon, appInfo.packageName))
+                installedApps.add(appInfo)
             }
         }
         if (SettingUtils.enableLoadSystemAppList) {
             for (appInfo in App.SystemAppList) {
                 if (TextUtils.isEmpty(appInfo.packageName)) continue
-                appListSpinnerList.add(AppListAdapterItem(appInfo.name, appInfo.icon, appInfo.packageName))
+                installedApps.add(appInfo)
             }
         }
 
-        if (appListSpinnerList.isEmpty()) return
+        if (installedApps.isEmpty()) return
 
-        appListSpinnerAdapter = AppListSpinnerAdapter(appListSpinnerList)
-            .setIsFilterKey(true)
-            .setFilterColor("#1A56DB")
-            .setBackgroundSelector(R.drawable.selector_custom_spinner_bg)
-        b.spApp.setAdapter(appListSpinnerAdapter)
-        b.spApp.setOnItemClickListener { _: AdapterView<*>, _: View, position: Int, _: Long ->
-            try {
-                val appInfo = appListSpinnerAdapter.getItemSource(position) as AppListAdapterItem
-                CommonUtils.insertOrReplaceText2Cursor(b.etValue, appInfo.packageName.toString())
-            } catch (e: Exception) {
-                XToastUtils.error(e.message.toString())
-            }
-        }
         b.layoutAppList.visibility = if (b.cgFiled.checkedChipId == R.id.rb_inform_content) View.GONE else View.VISIBLE
     }
 
@@ -793,9 +819,8 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
                     b.etValue.setText(rule.value)
                     if (ruleType == "call" && rule.filed == FILED_CALL_TYPE) {
-                        callType = rule.value.toIntOrNull() ?: 1
-                        callTypeIndex = (callType - 1).coerceIn(0, CALL_TYPE_MAP.size - 1)
-                        b.spCallType.selectedIndex = callTypeIndex
+                        callType = (rule.value.toIntOrNull() ?: 1).coerceIn(1, 6)
+                        b.cgCallType.check(callTypeToChipId(callType))
                     }
 
                     val hasRuleTemplate = !TextUtils.isEmpty(rule.smsTemplate.trim())
@@ -981,20 +1006,56 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         return 0
     }
 
+    private fun callTypeToChipId(type: Int): Int = when (type) {
+        2 -> R.id.chip_call_type_2
+        3 -> R.id.chip_call_type_3
+        4 -> R.id.chip_call_type_4
+        5 -> R.id.chip_call_type_5
+        6 -> R.id.chip_call_type_6
+        else -> R.id.chip_call_type_1
+    }
+
+    private fun chipIdToCallType(chipId: Int): Int = when (chipId) {
+        R.id.chip_call_type_2 -> 2
+        R.id.chip_call_type_3 -> 3
+        R.id.chip_call_type_4 -> 4
+        R.id.chip_call_type_5 -> 5
+        R.id.chip_call_type_6 -> 6
+        else -> 1
+    }
+
+    private fun testCallTypeToChipId(type: Int): Int = when (type) {
+        2 -> R.id.chip_test_call_type_2
+        3 -> R.id.chip_test_call_type_3
+        4 -> R.id.chip_test_call_type_4
+        5 -> R.id.chip_test_call_type_5
+        6 -> R.id.chip_test_call_type_6
+        else -> R.id.chip_test_call_type_1
+    }
+
+    private fun testChipIdToCallType(chipId: Int): Int = when (chipId) {
+        R.id.chip_test_call_type_2 -> 2
+        R.id.chip_test_call_type_3 -> 3
+        R.id.chip_test_call_type_4 -> 4
+        R.id.chip_test_call_type_5 -> 5
+        R.id.chip_test_call_type_6 -> 6
+        else -> 1
+    }
+
+    @SuppressLint("InflateParams")
     private fun testRule(rule: Rule) {
-        val dialogTest = View.inflate(requireContext(), R.layout.dialog_rule_test, null)
-        val tvSimSlot = dialogTest.findViewById<TextView>(R.id.tv_sim_slot)
-        val rgSimSlot = dialogTest.findViewById<RadioGroup>(R.id.rg_sim_slot)
-        val tvFrom = dialogTest.findViewById<TextView>(R.id.tv_from)
+        val ctx = requireContext()
+        val dialogTest = LayoutInflater.from(ctx).inflate(R.layout.dialog_rule_test, null)
+        val layoutSimSlot = dialogTest.findViewById<View>(R.id.layout_sim_slot)
+        val cgSimSlot = dialogTest.findViewById<ChipGroup>(R.id.cg_sim_slot)
+        val tilFrom = dialogTest.findViewById<TextInputLayout>(R.id.til_from)
         val etFrom = dialogTest.findViewById<EditText>(R.id.et_from)
-        val tvTitle = dialogTest.findViewById<TextView>(R.id.tv_title)
+        val layoutCallType = dialogTest.findViewById<View>(R.id.layout_call_type)
+        val cgCallTypeTest = dialogTest.findViewById<ChipGroup>(R.id.cg_call_type)
+        val tilTitle = dialogTest.findViewById<TextInputLayout>(R.id.til_title)
         val etTitle = dialogTest.findViewById<EditText>(R.id.et_title)
-        val tvContent = dialogTest.findViewById<TextView>(R.id.tv_content)
+        val tilContent = dialogTest.findViewById<TextInputLayout>(R.id.til_content)
         val etContent = dialogTest.findViewById<EditText>(R.id.et_content)
-        val tvCallType = dialogTest.findViewById<TextView>(R.id.tv_call_type)
-        val spCallType = dialogTest.findViewById<MaterialSpinner>(R.id.sp_call_type)
-        var callTypeTest = callType
-        var callTypeIndexTest = callTypeIndex
 
         var cacheSimSlot: Int by SharedPreference(SP_RULE_TEST_SIM_SLOT + ruleType, 0)
         var cacheFrom: String by SharedPreference(SP_RULE_TEST_FROM + ruleType, "")
@@ -1002,60 +1063,48 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         var cacheContent: String by SharedPreference(SP_RULE_TEST_CONTENT + ruleType, "")
         var cacheCallType: Int by SharedPreference(SP_RULE_TEST_CALL_TYPE + ruleType, callType)
 
-        rgSimSlot.check(if (cacheSimSlot == 1) R.id.rb_sim_slot_2 else R.id.rb_sim_slot_1)
+        var callTypeTest = cacheCallType.coerceIn(1, 6)
+
+        cgSimSlot.check(if (cacheSimSlot == 1) R.id.rb_sim_slot_2 else R.id.rb_sim_slot_1)
         etFrom.setText(cacheFrom)
         etTitle.setText(cacheTitle)
         etContent.setText(cacheContent)
-        val cacheCallTypeIndex = CALL_TYPE_MAP.keys.toList().indexOf(cacheCallType.toString())
-        if (cacheCallTypeIndex != -1) {
-            callTypeTest = cacheCallType
-            callTypeIndexTest = cacheCallTypeIndex
-        }
 
         if ("app" == ruleType) {
-            tvSimSlot.visibility = View.GONE
-            rgSimSlot.visibility = View.GONE
-            tvTitle.visibility = View.VISIBLE
-            etTitle.visibility = View.VISIBLE
-            tvFrom.setText(R.string.test_package_name)
-            tvContent.setText(R.string.test_inform_content)
-            tvCallType.visibility = View.GONE
-            spCallType.visibility = View.GONE
+            layoutSimSlot.visibility = View.GONE
+            tilTitle.visibility = View.VISIBLE
+            tilFrom.hint = getString(R.string.test_package_name)
+            tilContent.hint = getString(R.string.test_inform_content)
+            layoutCallType.visibility = View.GONE
         } else if ("call" == ruleType) {
-            tvContent.visibility = View.GONE
-            etContent.visibility = View.GONE
-            tvCallType.visibility = View.VISIBLE
-            spCallType.visibility = View.VISIBLE
-            spCallType.setItems(CALL_TYPE_MAP.values.toList())
-            spCallType.setOnItemSelectedListener { _: MaterialSpinner?, _: Int, _: Long, item: Any ->
-                CALL_TYPE_MAP.forEach {
-                    if (it.value == item) callTypeTest = it.key.toInt()
-                }
+            tilContent.visibility = View.GONE
+            layoutCallType.visibility = View.VISIBLE
+            cgCallTypeTest.check(testCallTypeToChipId(callTypeTest))
+            cgCallTypeTest.setOnCheckedStateChangeListener { _, checkedIds ->
+                val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+                callTypeTest = testChipIdToCallType(checkedId)
             }
-            spCallType.setOnNothingSelectedListener {
-                callTypeTest = callType
-                callTypeIndexTest = callTypeIndex
-                spCallType.selectedIndex = callTypeIndexTest
-            }
-            spCallType.selectedIndex = callTypeIndexTest
+        }
+
+        val density = resources.displayMetrics.density
+        val scrollWrapper = NestedScrollView(ctx).apply {
+            setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), 0)
+            addView(dialogTest)
         }
 
         testDialog?.dismiss()
-        testDialog = MaterialDialog.Builder(requireContext())
-            .iconRes(android.R.drawable.ic_dialog_email)
-            .title(R.string.rule_tester)
-            .customView(dialogTest, true)
-            .cancelable(false)
-            .autoDismiss(false)
-            .neutralText(R.string.action_back)
-            .neutralColor(ContextCompat.getColor(requireContext(), R.color.md_on_surface_variant))
-            .onNeutral { dialog: MaterialDialog?, _: DialogAction? ->
-                dialog?.dismiss()
-            }
-            .positiveText(R.string.action_test)
-            .onPositive { _: MaterialDialog?, _: DialogAction? ->
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.rule_tester)
+            .setView(scrollWrapper)
+            .setCancelable(true)
+            .setNegativeButton(R.string.action_back, null)
+            .setPositiveButton(R.string.action_test, null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
                 try {
-                    val simSlot = when (if (ruleType == "app") -1 else rgSimSlot.checkedRadioButtonId) {
+                    val simSlot = when (if (ruleType == "app") -1 else cgSimSlot.checkedChipId) {
                         R.id.rb_sim_slot_1 -> 0
                         R.id.rb_sim_slot_2 -> 1
                         else -> -1
@@ -1113,6 +1162,10 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 } catch (e: Exception) {
                     XToastUtils.error(e.message.toString())
                 }
-            }.show()
+            }
+        }
+
+        testDialog = dialog
+        dialog.show()
     }
 }

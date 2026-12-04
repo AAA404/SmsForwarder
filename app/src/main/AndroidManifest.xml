@@ -176,16 +176,6 @@
             android:windowSoftInputMode="adjustPan|stateHidden"
             tools:ignore="DiscouragedApi" />
 
-        <!--屏幕自适应设计图-->
-        <meta-data
-            android:name="design_width_in_dp"
-            android:exported="true"
-            android:value="360" />
-        <meta-data
-            android:name="design_height_in_dp"
-            android:exported="true"
-            android:value="640" />
-
         <service
             android:name=".service.ForegroundService"
             android:enabled="true" />

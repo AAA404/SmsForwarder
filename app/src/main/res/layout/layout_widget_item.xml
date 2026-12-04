@@ -4,11 +4,11 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="4dp"
+    android:layout_margin="3dp"
     android:clickable="false"
     android:focusable="false"
     app:cardBackgroundColor="@color/md_surface_card"
-    app:cardCornerRadius="14dp"
+    app:cardCornerRadius="12dp"
     app:cardElevation="0dp"
     app:rippleColor="@color/md_ripple"
     app:strokeColor="@color/md_outline_variant"
@@ -20,25 +20,34 @@
         android:gravity="center"
         android:orientation="vertical"
         android:paddingStart="4dp"
-        android:paddingTop="12dp"
+        android:paddingTop="8dp"
         android:paddingEnd="4dp"
-        android:paddingBottom="10dp">
+        android:paddingBottom="8dp">
 
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/item_icon"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:scaleType="fitCenter"
-            tools:src="@drawable/icon_bark" />
+        <FrameLayout
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_inner_block">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/item_icon"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:scaleType="fitCenter"
+                tools:src="@drawable/icon_bark" />
+
+        </FrameLayout>
 
         <TextView
             android:id="@+id/item_name"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:ellipsize="end"
             android:gravity="center"
-            android:lines="2"
+            android:maxLines="2"
+            android:minLines="1"
             android:textColor="@color/md_on_surface"
             android:textSize="11sp"
             tools:text="Bark" />
